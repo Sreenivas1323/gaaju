@@ -1,4 +1,4 @@
-// LensCharacterPlugin.cpp — OpenFX plugin: parameters, render dispatch (Metal / CUDA / CPU), lens browser, custom lens.
+// GaajuPlugin.cpp — OpenFX plugin: parameters, render dispatch (Metal / CUDA / CPU), lens browser, custom lens.
 //
 // Inspector layout (simple first, detail collapsed):
 //   Lens          Choose Lens… · aperture · input encoding
@@ -26,12 +26,12 @@
 #include "Platform.h"
 #include "Profiles.h"
 
-#define kPluginName "LensCharacter"
-#define kPluginGrouping "LensCharacter"
+#define kPluginName "Gaaju"
+#define kPluginGrouping "Gaaju"
 #define kPluginDescription "Lens emulation from measured profiles: distortion, chromatic aberration, vignetting, bokeh and glow. Mix traits from different lenses and overdrive them."
-#define kPluginIdentifier "com.ktosi.LensCharacter"
+#define kPluginIdentifier "io.github.sreenivas1323.gaaju"
 #define kPluginVersionMajor 0
-#define kPluginVersionMinor 4
+#define kPluginVersionMinor 1
 
 #define kDefaultLensId "builtin:Helios 44-2 58mm (character)"
 
@@ -126,10 +126,10 @@ private:
 
 ////////////////////////////////////////////////////////////////////////////////
 
-class LensCharacterPlugin : public ImageEffect
+class GaajuPlugin : public ImageEffect
 {
 public:
-    explicit LensCharacterPlugin(OfxImageEffectHandle p_Handle);
+    explicit GaajuPlugin(OfxImageEffectHandle p_Handle);
 
     virtual void render(const RenderArguments& p_Args);
     virtual void changedParam(const InstanceChangedArgs& p_Args, const std::string& p_ParamName);
@@ -172,7 +172,7 @@ private:
     DoubleParam *m_cLoca, *m_cGlow, *m_cVeil, *m_cSqueeze, *m_cTint, *m_cMaxAperture;
 };
 
-LensCharacterPlugin::LensCharacterPlugin(OfxImageEffectHandle p_Handle)
+GaajuPlugin::GaajuPlugin(OfxImageEffectHandle p_Handle)
     : ImageEffect(p_Handle)
 {
     m_DstClip = fetchClip(kOfxImageEffectOutputClipName);
@@ -236,7 +236,7 @@ LensCharacterPlugin::LensCharacterPlugin(OfxImageEffectHandle p_Handle)
 
 // ---- profiles -------------------------------------------------------------------------------
 
-lc::ProfilePtr LensCharacterPlugin::resolveId(const std::string& p_Id, const lc::ProfilePtr& p_Base, const lc::ProfilePtr& p_Custom) const
+lc::ProfilePtr GaajuPlugin::resolveId(const std::string& p_Id, const lc::ProfilePtr& p_Base, const lc::ProfilePtr& p_Custom) const
 {
     if (p_Id.empty()) return p_Base;
     if (p_Id == "custom") return p_Custom;
@@ -244,7 +244,7 @@ lc::ProfilePtr LensCharacterPlugin::resolveId(const std::string& p_Id, const lc:
     return lc::Library::get().find(p_Id);   // older projects stored names
 }
 
-lc::ProfilePtr LensCharacterPlugin::buildCustom(double t) const
+lc::ProfilePtr GaajuPlugin::buildCustom(double t) const
 {
     auto p = std::make_shared<lc::Profile>();
     std::string name;
@@ -286,7 +286,7 @@ lc::ProfilePtr LensCharacterPlugin::buildCustom(double t) const
     return p;
 }
 
-void LensCharacterPlugin::refreshInfo()
+void GaajuPlugin::refreshInfo()
 {
     std::string lensId;
     m_LensId->getValue(lensId);
@@ -303,7 +303,7 @@ void LensCharacterPlugin::refreshInfo()
     }
 }
 
-void LensCharacterPlugin::chooseLens(double t, int p_Slot)
+void GaajuPlugin::chooseLens(double t, int p_Slot)
 {
     lc::BrowserRequest req;
     req.custom = buildCustom(t);
@@ -325,7 +325,7 @@ void LensCharacterPlugin::chooseLens(double t, int p_Slot)
     }
 }
 
-void LensCharacterPlugin::copyBaseIntoCustom(double t)
+void GaajuPlugin::copyBaseIntoCustom(double t)
 {
     std::string lensId;
     m_LensId->getValueAtTime(t, lensId);
@@ -394,7 +394,7 @@ void LensCharacterPlugin::copyBaseIntoCustom(double t)
     refreshInfo();
 }
 
-void LensCharacterPlugin::saveCustom(double t)
+void GaajuPlugin::saveCustom(double t)
 {
     std::string name;
     m_CustomName->getValueAtTime(t, name);
@@ -419,7 +419,7 @@ void LensCharacterPlugin::saveCustom(double t)
     refreshInfo();
 }
 
-void LensCharacterPlugin::changedParam(const InstanceChangedArgs& p_Args, const std::string& p_ParamName)
+void GaajuPlugin::changedParam(const InstanceChangedArgs& p_Args, const std::string& p_ParamName)
 {
     if (p_Args.reason != eChangeUserEdit) return;
 
@@ -443,7 +443,7 @@ void LensCharacterPlugin::changedParam(const InstanceChangedArgs& p_Args, const 
 // Highlight Boost makes up for highlights that a display encoding clipped at 1.0; scene-referred
 // input still has them, and there 0 looks most natural. When the encoding changes, move the
 // slider to the value that suits it, unless the user has set their own (or keyframed it).
-void LensCharacterPlugin::suggestHighlightBoost(double p_Time)
+void GaajuPlugin::suggestHighlightBoost(double p_Time)
 {
     const double kDisplay = 3.0, kScene = 0.0;
     if (m_HlBoost->getNumKeys() > 0) return;
@@ -490,7 +490,7 @@ static void logRenderFlags(const RenderArguments& a)
     logLine(line);
 }
 
-void LensCharacterPlugin::render(const RenderArguments& p_Args)
+void GaajuPlugin::render(const RenderArguments& p_Args)
 {
     if (m_DstClip->getPixelDepth() != eBitDepthFloat || m_DstClip->getPixelComponents() != ePixelComponentRGBA)
         throwSuiteStatusException(kOfxStatErrUnsupported);
@@ -561,18 +561,18 @@ void LensCharacterPlugin::render(const RenderArguments& p_Args)
 ////////////////////////////////////////////////////////////////////////////////
 // Factory
 
-class LensCharacterFactory : public PluginFactoryHelper<LensCharacterFactory>
+class GaajuFactory : public PluginFactoryHelper<GaajuFactory>
 {
 public:
-    LensCharacterFactory() : PluginFactoryHelper<LensCharacterFactory>(kPluginIdentifier, kPluginVersionMajor, kPluginVersionMinor) {}
+    GaajuFactory() : PluginFactoryHelper<GaajuFactory>(kPluginIdentifier, kPluginVersionMajor, kPluginVersionMinor) {}
     virtual void load() {}
     virtual void unload() {}
     virtual void describe(ImageEffectDescriptor& p_Desc);
     virtual void describeInContext(ImageEffectDescriptor& p_Desc, ContextEnum p_Context);
-    virtual ImageEffect* createInstance(OfxImageEffectHandle p_Handle, ContextEnum) { return new LensCharacterPlugin(p_Handle); }
+    virtual ImageEffect* createInstance(OfxImageEffectHandle p_Handle, ContextEnum) { return new GaajuPlugin(p_Handle); }
 };
 
-void LensCharacterFactory::describe(ImageEffectDescriptor& p_Desc)
+void GaajuFactory::describe(ImageEffectDescriptor& p_Desc)
 {
     p_Desc.setLabels(kPluginName, kPluginName, kPluginName);
     p_Desc.setPluginGrouping(kPluginGrouping);
@@ -695,7 +695,7 @@ struct Ui
     }
 };
 
-void LensCharacterFactory::describeInContext(ImageEffectDescriptor& p_Desc, ContextEnum)
+void GaajuFactory::describeInContext(ImageEffectDescriptor& p_Desc, ContextEnum)
 {
     ClipDescriptor* srcClip = p_Desc.defineClip(kOfxImageEffectSimpleSourceClipName);
     srcClip->addSupportedComponent(ePixelComponentRGBA);
@@ -828,6 +828,6 @@ void LensCharacterFactory::describeInContext(ImageEffectDescriptor& p_Desc, Cont
 
 void OFX::Plugin::getPluginIDs(PluginFactoryArray& p_FactoryArray)
 {
-    static LensCharacterFactory factory;
+    static GaajuFactory factory;
     p_FactoryArray.push_back(&factory);
 }

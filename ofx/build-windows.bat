@@ -22,7 +22,7 @@ if errorlevel 1 goto fail
 cmake --build build-win --config Release
 if errorlevel 1 goto fail
 
-set "LENSCHARACTER_PROFILES=%CD%\build-win\LensCharacter.ofx.bundle\Contents\Resources\profiles"
+set "GAAJU_PROFILES=%CD%\build-win\Gaaju.ofx.bundle\Contents\Resources\profiles"
 build-win\bin\selftest.exe build-win
 if errorlevel 1 goto fail
 
@@ -32,7 +32,7 @@ if /i "%~1"=="install" (
 )
 
 echo.
-echo Done. The plugin is in %CD%\build-win\LensCharacter.ofx.bundle
+echo Done. The plugin is in %CD%\build-win\Gaaju.ofx.bundle
 popd
 exit /b 0
 

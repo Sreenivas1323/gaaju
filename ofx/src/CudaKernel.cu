@@ -11,7 +11,7 @@
 // stream, so frames Resolve renders concurrently never share a buffer, and the pool keeps the
 // memory around so steady playback does not allocate. GPUs or drivers without memory pools
 // fall back to plain cudaMalloc, synchronising the stream before freeing. Setting the environment
-// variable LENSCHARACTER_CUDA_NOPOOL=1 forces that fallback (for diagnosing a host's CUDA setup).
+// variable GAAJU_CUDA_NOPOOL=1 forces that fallback (for diagnosing a host's CUDA setup).
 
 #include <cuda_runtime.h>
 
@@ -54,7 +54,7 @@ __global__ void LensMipKernel(lc::LCParams P, const float* src, float* mips, int
     }
 }
 
-__global__ void LensCharacterKernel(lc::LCParams P, const float* __restrict__ src, const float* __restrict__ mips,
+__global__ void GaajuKernel(lc::LCParams P, const float* __restrict__ src, const float* __restrict__ mips,
                                     float* __restrict__ dst)
 {
     const int x = blockIdx.x * blockDim.x + threadIdx.x;
@@ -97,7 +97,7 @@ cudaMemPool_t poolFor(int device)
     DevicePool& d = s_Pools[device];
     if (d.checked) return d.pool;
     d.checked = true;
-    if (std::getenv("LENSCHARACTER_CUDA_NOPOOL")) return nullptr;
+    if (std::getenv("GAAJU_CUDA_NOPOOL")) return nullptr;
     int supported = 0;
     if (cudaDeviceGetAttribute(&supported, cudaDevAttrMemoryPoolsSupported, device) != cudaSuccess || !supported)
     {
@@ -158,7 +158,7 @@ struct FrameBuffers
 
 void logError(const char* what, cudaError_t e)
 {
-    fprintf(stderr, "LensCharacter: CUDA %s failed: %s\n", what, cudaGetErrorString(e));
+    fprintf(stderr, "Gaaju: CUDA %s failed: %s\n", what, cudaGetErrorString(e));
 }
 
 } // namespace
@@ -197,7 +197,7 @@ int RunCudaKernel(void* p_Stream, const lc::LCParams& p_Params, const float* p_I
         LensMipKernel<<<gridFor(P.mipW[k - 1], P.mipH[k - 1]), kBlock, 0, stream>>>(P, src, fb.mips, k);
 
     // mips is unread when P.mipLevels is 0; pass src so the pointer is never null
-    LensCharacterKernel<<<gridFor(P.width, P.height), kBlock, 0, stream>>>(P, src, fb.mips ? fb.mips : src, p_Output);
+    GaajuKernel<<<gridFor(P.width, P.height), kBlock, 0, stream>>>(P, src, fb.mips ? fb.mips : src, p_Output);
 
     cudaError_t e = cudaGetLastError();
     if (e != cudaSuccess) { logError("launch", e); return (int)e; }
@@ -206,7 +206,7 @@ int RunCudaKernel(void* p_Stream, const lc::LCParams& p_Params, const float* p_I
 
 // Test hook for the self-test: run on device 0 with host buffers.
 // Returns 0 on success, 2 when there is no usable CUDA device; p_GpuMs receives the GPU time.
-int LensCharacterRunCudaTest(const lc::LCParams& p_Params, const float* p_In, float* p_Out, double* p_GpuMs)
+int GaajuRunCudaTest(const lc::LCParams& p_Params, const float* p_In, float* p_Out, double* p_GpuMs)
 {
     int count = 0;
     if (cudaGetDeviceCount(&count) != cudaSuccess || count == 0) { cudaGetLastError(); return 2; }

@@ -63,8 +63,8 @@ public:
     std::vector<ProfilePtr> all() const;
     size_t size() const;
 
-    // <platform::userDataDir()>/Profiles, e.g. ~/Library/Application Support/LensCharacter/Profiles
-    // on macOS, %APPDATA%\LensCharacter\Profiles on Windows
+    // <platform::userDataDir()>/Profiles, e.g. ~/Library/Application Support/Gaaju/Profiles
+    // on macOS, %APPDATA%\Gaaju\Profiles on Windows
     static std::string userDir();
     bool saveUserProfile(const Profile& p, std::string& outPath, std::string& outError);
 

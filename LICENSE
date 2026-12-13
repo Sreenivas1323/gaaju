@@ -1,6 +1,7 @@
 MIT License
 
-Copyright (c) 2026 Kevin Tosi
+Copyright (c) 2026 Kevin Tosi (LensCharacter)
+Copyright (c) 2026 Gaaju contributors
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -22,7 +23,9 @@ SOFTWARE.
 
 ---
 
-This licence covers the LensCharacter source code. Bundled third-party material
+This licence covers the Gaaju source code, which is based on LensCharacter by
+Kevin Tosi (https://github.com/kevintosi/LensCharacter) and its Windows fork by
+Jouko (https://github.com/joukoh/LensCharacter). Bundled third-party material
 keeps its own licence:
 
 - ofx/resources/profiles/lensfun.json: lens data converted from the Lensfun

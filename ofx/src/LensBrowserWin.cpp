@@ -42,8 +42,8 @@ namespace {
 
 enum { ID_SEARCH = 101, ID_SIDEBAR, ID_LIST, ID_PREVIEW, ID_COUNT, ID_BASE };
 
-const wchar_t* const kWindowClass = L"LensCharacterLensBrowser";
-const wchar_t* const kPreviewClass = L"LensCharacterLensPreview";
+const wchar_t* const kWindowClass = L"GaajuLensBrowser";
+const wchar_t* const kPreviewClass = L"GaajuLensPreview";
 
 std::wstring wide(const std::string& s)
 {

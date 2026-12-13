@@ -152,7 +152,7 @@ Library& Library::get()
 void Library::reload()
 {
     std::vector<std::shared_ptr<Profile>> loaded;
-    const char* overrideDir = std::getenv("LENSCHARACTER_PROFILES");   // used by the self-test
+    const char* overrideDir = std::getenv("GAAJU_PROFILES");   // used by the self-test
     std::string builtinDir = overrideDir ? std::string(overrideDir) : platform::join(platform::bundleResourcesDir(), "profiles");
     for (const std::string& path : platform::listFiles(builtinDir, ".json"))
         loadFile(path, loaded);

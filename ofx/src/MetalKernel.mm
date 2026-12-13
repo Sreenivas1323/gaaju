@@ -63,7 +63,7 @@ kernel void LensMipKernel(constant lc::LCParams& P [[buffer(1)]],
     }
 }
 
-kernel void LensCharacterKernel(constant lc::LCParams& P [[buffer(1)]],
+kernel void GaajuKernel(constant lc::LCParams& P [[buffer(1)]],
                                 const device float* src [[buffer(0)]],
                                 const device float* mips [[buffer(2)]],
                                 device float* dst [[buffer(8)]],
@@ -97,7 +97,7 @@ static id<MTLComputePipelineState> makePipeline(id<MTLDevice> device, id<MTLLibr
     id<MTLFunction> fn = [library newFunctionWithName:name];
     id<MTLComputePipelineState> p = fn ? [device newComputePipelineStateWithFunction:fn error:&err] : nil;
     [fn release];
-    if (!p) fprintf(stderr, "LensCharacter: pipeline %s failed\n", name.UTF8String);
+    if (!p) fprintf(stderr, "Gaaju: pipeline %s failed\n", name.UTF8String);
     return p;
 }
 
@@ -116,10 +116,10 @@ static QueueState& stateFor(id<MTLCommandQueue> queue)
     [options release];
     if (!library)
     {
-        fprintf(stderr, "LensCharacter: Metal compile failed: %s\n", err.localizedDescription.UTF8String);
+        fprintf(stderr, "Gaaju: Metal compile failed: %s\n", err.localizedDescription.UTF8String);
         return st;
     }
-    st.lens = makePipeline(device, library, @"LensCharacterKernel");
+    st.lens = makePipeline(device, library, @"GaajuKernel");
     st.linearize = makePipeline(device, library, @"LensLinearizeKernel");
     st.mip = makePipeline(device, library, @"LensMipKernel");
     [library release];
@@ -203,7 +203,7 @@ static id<MTLCommandBuffer> encodeFrame(id<MTLCommandQueue> queue, const lc::LCP
     }
 
     id<MTLCommandBuffer> cmd = [queue commandBuffer];
-    cmd.label = @"LensCharacter";
+    cmd.label = @"Gaaju";
     if (scratch)
     {
         dispatch(cmd, linearize, P, src, scratch, nil);
@@ -231,7 +231,7 @@ void RunMetalKernel(void* p_CmdQ, const lc::LCParams& p_Params, const float* p_I
 
 // Test hook for `make test`: run on the default GPU with host buffers.
 // Returns 0 on success; p_GpuMs receives the GPU execution time of the frame.
-int LensCharacterRunMetalTest(const lc::LCParams& p_Params, const float* p_In, float* p_Out, double* p_GpuMs)
+int GaajuRunMetalTest(const lc::LCParams& p_Params, const float* p_In, float* p_Out, double* p_GpuMs)
 {
     static id<MTLDevice> device = MTLCreateSystemDefaultDevice();
     static id<MTLCommandQueue> queue = device ? [device newCommandQueue] : nil;

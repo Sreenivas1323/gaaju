@@ -1,7 +1,7 @@
-# LensCharacter OpenFX plugin — macOS build (universal), modelled on Resolve's GainPlugin sample.
+# Gaaju OpenFX plugin — macOS build (universal), modelled on Resolve's GainPlugin sample.
 # Windows and Linux build with CMake instead: see CMakeLists.txt and WINDOWS.md.
 #
-#   make            build LensCharacter.ofx.bundle
+#   make            build Gaaju.ofx.bundle
 #   make test       build and run the CPU + Metal self-test
 #   make install    copy the bundle into /Library/OFX/Plugins (restart Resolve afterwards)
 
@@ -15,10 +15,10 @@ ARCH     = -arch arm64 -arch x86_64
 CXXFLAGS = -std=c++17 -O2 -fvisibility=hidden $(ARCH) -I$(OFX_INC) -I$(SUP_INC) -Ibuild -Wno-deprecated-declarations
 LDFLAGS  = -bundle -fvisibility=hidden $(ARCH) -framework Metal -framework Foundation -framework AppKit -framework Cocoa
 
-BUNDLE   = build/LensCharacter.ofx.bundle
+BUNDLE   = build/Gaaju.ofx.bundle
 SUPPORT  = ofxsCore ofxsImageEffect ofxsInteract ofxsLog ofxsMultiThread ofxsParams ofxsProperty ofxsPropertyValidation
 SUP_OBJS = $(SUPPORT:%=build/%.o)
-OBJS     = build/LensCharacterPlugin.o build/Profiles.o build/Platform.o build/Mixer.o build/MetalKernel.o build/LensBrowser.o build/LensBrowserModel.o $(SUP_OBJS)
+OBJS     = build/GaajuPlugin.o build/Profiles.o build/Platform.o build/Mixer.o build/MetalKernel.o build/LensBrowser.o build/LensBrowserModel.o $(SUP_OBJS)
 
 all: $(BUNDLE)
 
@@ -55,9 +55,9 @@ build/%.o: $(SUP_SRC)/%.cpp | build
 	$(CXX) -c $< -o $@ $(CXXFLAGS)
 
 $(BUNDLE): $(OBJS) resources/profiles/*.json resources/Info.plist
-	$(CXX) $(OBJS) -o build/LensCharacter.ofx $(LDFLAGS)
+	$(CXX) $(OBJS) -o build/Gaaju.ofx $(LDFLAGS)
 	mkdir -p $(BUNDLE)/Contents/MacOS $(BUNDLE)/Contents/Resources/profiles
-	cp build/LensCharacter.ofx $(BUNDLE)/Contents/MacOS/
+	cp build/Gaaju.ofx $(BUNDLE)/Contents/MacOS/
 	cp resources/Info.plist $(BUNDLE)/Contents/
 	cp resources/profiles/*.json $(BUNDLE)/Contents/Resources/profiles/
 	cp resources/ATTRIBUTION.txt $(BUNDLE)/Contents/Resources/
@@ -68,20 +68,20 @@ build/selftest: tests/selftest.cpp $(TEST_OBJS) src/*.h | build
 	$(CXX) tests/selftest.cpp $(TEST_OBJS) -o $@ $(CXXFLAGS) -framework Metal -framework Foundation -framework Cocoa
 
 test: build/selftest $(BUNDLE)
-	LENSCHARACTER_PROFILES=$(BUNDLE)/Contents/Resources/profiles ./build/selftest build
+	GAAJU_PROFILES=$(BUNDLE)/Contents/Resources/profiles ./build/selftest build
 
 # Deliberately not depending on $(BUNDLE): under sudo that would rebuild files as root.
 install:
 	@test -d $(BUNDLE) || { echo "Run make first (without sudo)"; exit 1; }
-	rm -rf /Library/OFX/Plugins/LensCharacter.ofx.bundle
+	rm -rf /Library/OFX/Plugins/Gaaju.ofx.bundle
 	cp -R $(BUNDLE) /Library/OFX/Plugins/
 
 clean:
 	rm -rf build
 
 # Double-clickable installer for sharing: installs into /Library/OFX/Plugins, no Terminal needed.
-VERSION = 0.4.1
-PKG     = ../dist/LensCharacter-$(VERSION)-mac-universal.pkg
+VERSION = 0.1.0
+PKG     = ../dist/Gaaju-$(VERSION)-mac-universal.pkg
 
 pkg: $(BUNDLE)
 	rm -rf build/pkgroot && mkdir -p build/pkgroot ../dist
@@ -89,9 +89,9 @@ pkg: $(BUNDLE)
 	pkgbuild --analyze --root build/pkgroot build/component.plist
 	plutil -replace 0.BundleIsRelocatable -bool NO build/component.plist
 	pkgbuild --root build/pkgroot --component-plist build/component.plist \
-	         --identifier com.ktosi.LensCharacter --version $(VERSION) \
-	         --install-location /Library/OFX/Plugins build/LensCharacter-component.pkg
-	productbuild --package build/LensCharacter-component.pkg --identifier com.ktosi.LensCharacter.installer \
+	         --identifier io.github.sreenivas1323.gaaju --version $(VERSION) \
+	         --install-location /Library/OFX/Plugins build/Gaaju-component.pkg
+	productbuild --package build/Gaaju-component.pkg --identifier io.github.sreenivas1323.gaaju.installer \
 	             --version $(VERSION) $(PKG)
 
 .PHONY: all test install clean pkg

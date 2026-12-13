@@ -1,4 +1,4 @@
-# LensCharacter on Windows
+# Gaaju on Windows
 
 The Windows plugin renders with CUDA on NVIDIA GPUs and falls back to the CPU on other GPUs. The lens maths is the same `LensKernel.h` the Mac build uses, so both platforms give the same picture.
 
@@ -10,12 +10,12 @@ To use the plugin, install the download (below). You only need the build steps f
 
 You need a 64-bit Windows 10 or 11 PC, DaVinci Resolve, and for GPU rendering an NVIDIA GPU (RTX 20 series or newer) with a current driver. Nothing else: the CUDA runtime is built into the plugin.
 
-1. Download `LensCharacter-…-windows-x64.zip` from [Releases](../../../releases).
+1. Download `Gaaju-…-windows-x64.zip` from [Releases](../../../releases).
 2. Close DaVinci Resolve.
 3. Right-click the zip, choose **Extract All…**, and extract it.
 4. Open `C:\Program Files\Common Files\` in File Explorer. If it has no `OFX\Plugins` folder, create `OFX` and then `Plugins` inside it. Windows asks for administrator permission.
-5. Move the extracted `LensCharacter.ofx.bundle` folder into `C:\Program Files\Common Files\OFX\Plugins\`. If an older LensCharacter is there, replace it.
-6. Open Resolve. The effect is under **Effects → OpenFX → LensCharacter** on the Edit and Color pages. Check **Preferences → System → Memory and GPU → GPU Processing Mode** is *CUDA* or *Auto*.
+5. Move the extracted `Gaaju.ofx.bundle` folder into `C:\Program Files\Common Files\OFX\Plugins\`. If an older Gaaju is there, replace it.
+6. Open Resolve. The effect is under **Effects → OpenFX → Gaaju** on the Edit and Color pages. Check **Preferences → System → Memory and GPU → GPU Processing Mode** is *CUDA* or *Auto*.
 
 The plugin isn't code-signed. If Windows' **Smart App Control** is on, it may stop Resolve from loading it.
 
@@ -61,26 +61,26 @@ Close Resolve, then from an **administrator** Command Prompt:
 ofx\build-windows.bat install
 ```
 
-Or copy `ofx\build-win\LensCharacter.ofx.bundle` into `C:\Program Files\Common Files\OFX\Plugins\` yourself.
+Or copy `ofx\build-win\Gaaju.ofx.bundle` into `C:\Program Files\Common Files\OFX\Plugins\` yourself.
 
-In Resolve, check **Preferences → System → Memory and GPU → GPU Processing Mode** is *CUDA* (or *Auto*). The effect is under **Effects → OpenFX → LensCharacter**.
+In Resolve, check **Preferences → System → Memory and GPU → GPU Processing Mode** is *CUDA* (or *Auto*). The effect is under **Effects → OpenFX → Gaaju**.
 
-To uninstall, delete `C:\Program Files\Common Files\OFX\Plugins\LensCharacter.ofx.bundle`.
+To uninstall, delete `C:\Program Files\Common Files\OFX\Plugins\Gaaju.ofx.bundle`.
 
 ## Where things go
 
 | What | Where |
 |---|---|
-| Saved custom lenses | `%APPDATA%\LensCharacter\Profiles\` |
-| Plugin log (render modes, CUDA errors) | `%LOCALAPPDATA%\LensCharacter\LensCharacter.log` |
+| Saved custom lenses | `%APPDATA%\Gaaju\Profiles\` |
+| Plugin log (render modes, CUDA errors) | `%LOCALAPPDATA%\Gaaju\Gaaju.log` |
 
 ## Troubleshooting
 
 - **"CUDA Toolkit not found: building without the CUDA render path"**: the toolkit, or its Visual Studio integration, is missing, or the terminal was opened before the toolkit was installed. Open a new terminal; if that doesn't help, reinstall the CUDA Toolkit after Visual Studio. Then delete `ofx\build-win` and build again. Without CUDA, the plugin still works but renders on the CPU, which is much slower.
 - **"OpenFX SDK not found"**: Resolve is installed somewhere else than the two places the build looks. Run `cmake -S . -B build-win -A x64 -DOFX_SDK="D:\path\to\DaVinci Resolve\Developer\OpenFX"` from `ofx\`, then run the script again.
 - **The self-test says `rc=2`**: no usable CUDA device. Update the NVIDIA driver.
-- **The effect doesn't appear in Resolve**: check the bundle is at `C:\Program Files\Common Files\OFX\Plugins\LensCharacter.ofx.bundle\Contents\Win64\LensCharacter.ofx`, then restart Resolve. If Resolve flagged the plugin as failed, it skips it until you reset its plugin cache.
-- **A render error in Resolve**: look for `CUDA render failed (error N)` in the plugin log, and include it when reporting. To rule out the plugin's GPU memory pool, set the environment variable `LENSCHARACTER_CUDA_NOPOOL=1` (System Properties → Environment Variables), restart Resolve, and try again.
+- **The effect doesn't appear in Resolve**: check the bundle is at `C:\Program Files\Common Files\OFX\Plugins\Gaaju.ofx.bundle\Contents\Win64\Gaaju.ofx`, then restart Resolve. If Resolve flagged the plugin as failed, it skips it until you reset its plugin cache.
+- **A render error in Resolve**: look for `CUDA render failed (error N)` in the plugin log, and include it when reporting. To rule out the plugin's GPU memory pool, set the environment variable `GAAJU_CUDA_NOPOOL=1` (System Properties → Environment Variables), restart Resolve, and try again.
 
 ## GPU support
 

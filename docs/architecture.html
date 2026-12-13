@@ -1,4 +1,4 @@
-<title>LensCharacter Engine</title>
+<title>Gaaju Engine</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -198,10 +198,10 @@ footer { max-width: 1180px; margin: 0 auto; font-size: 13px; color: var(--muted)
 </style>
 
 <header class="masthead">
-  <div class="eyebrow">LensCharacter · Architecture draft v0.1 · 19 Oct 2026</div>
-  <h1>LensCharacter <span class="spec">Engine</span></h1>
+  <div class="eyebrow">Gaaju · Architecture draft v0.1 · 19 Oct 2026</div>
+  <h1>Gaaju <span class="spec">Engine</span></h1>
   <p class="lede">A GPU lens simulator for finishing. It reads measured lens profiles and recreates their distortion, chromatic aberration, field aberrations, bokeh and bloom on every frame. Each trait can be isolated, taken from a different lens, and pushed past what the real lens does.</p>
-  <div class="meta-row"><span>Target host: DaVinci Resolve 21 (OpenFX)</span><span>Backends: Metal · CUDA · OpenCL</span><span>Supersedes: LensCharacter.dctl prototype</span></div>
+  <div class="meta-row"><span>Target host: DaVinci Resolve 21 (OpenFX)</span><span>Backends: Metal · CUDA · OpenCL</span><span>Supersedes: Gaaju.dctl prototype</span></div>
 </header>
 
 <div class="shell">
@@ -567,7 +567,7 @@ upload(state.constants)                           # ~2 KB constant buffer</pre>
     <!-- 11 -->
     <section id="roadmap">
       <h2>Roadmap from the DCTL prototype</h2>
-      <p>The current <code>LensCharacter.dctl</code> already contains the kernel logic for the iris polygon, cat-eye clipping, tangential swirl, per-channel rims and Vogel sampling. That code moves into S3 nearly unchanged. Its hard-coded preset table becomes the first set of hand-made profiles until measured ones exist.</p>
+      <p>The current <code>Gaaju.dctl</code> already contains the kernel logic for the iris polygon, cat-eye clipping, tangential swirl, per-channel rims and Vogel sampling. That code moves into S3 nearly unchanged. Its hard-coded preset table becomes the first set of hand-made profiles until measured ones exist.</p>
       <div class="table-wrap">
         <table>
           <thead><tr><th>Phase</th><th>Delivers</th><th>Unlocks</th></tr></thead>
@@ -592,7 +592,7 @@ upload(state.constants)                           # ~2 KB constant buffer</pre>
   </main>
 </div>
 
-<footer>LensCharacter · architecture draft v0.1 · ~/Projects/lens_character/docs/architecture.html</footer>
+<footer>Gaaju · architecture draft v0.1 · ~/Projects/lens_character/docs/architecture.html</footer>
 
 <script>
 (function () {

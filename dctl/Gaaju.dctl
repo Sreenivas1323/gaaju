@@ -1,4 +1,4 @@
-// LensCharacter.dctl — vintage / cine lens emulation for DaVinci Resolve
+// Gaaju.dctl — vintage / cine lens emulation for DaVinci Resolve
 // Use via: Effects > OpenFX > ResolveFX Color > DCTL  (Edit or Color page)
 //
 // Single-pass gather: every output pixel samples a shaped aperture kernel.

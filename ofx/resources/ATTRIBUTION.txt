@@ -1,4 +1,7 @@
-LensCharacter
+Gaaju
+
+Based on LensCharacter by Kevin Tosi, https://github.com/kevintosi/LensCharacter, and its Windows fork
+by Jouko, https://github.com/joukoh/LensCharacter. MIT licence.
 
 Measured lens data (resources/profiles/lensfun.json) is converted from the Lensfun database,
 https://github.com/lensfun/lensfun, licensed CC BY-SA 3.0

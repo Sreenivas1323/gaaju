@@ -22,10 +22,10 @@
 #include "../src/Profiles.h"
 
 #if defined(__APPLE__)
-int LensCharacterRunMetalTest(const lc::LCParams& p_Params, const float* p_In, float* p_Out, double* p_GpuMs);
+int GaajuRunMetalTest(const lc::LCParams& p_Params, const float* p_In, float* p_Out, double* p_GpuMs);
 static const char* const kGpu = "Metal";
 #elif defined(LC_HAVE_CUDA)
-int LensCharacterRunCudaTest(const lc::LCParams& p_Params, const float* p_In, float* p_Out, double* p_GpuMs);
+int GaajuRunCudaTest(const lc::LCParams& p_Params, const float* p_In, float* p_Out, double* p_GpuMs);
 static const char* const kGpu = "CUDA";
 #else
 static const char* const kGpu = nullptr;   // CPU-only build
@@ -38,9 +38,9 @@ static std::vector<float> renderCPU(const lc::LCParams& p_Params, const std::vec
 static int runGpu(const lc::LCParams& p_Params, const float* p_In, float* p_Out, double* p_GpuMs = nullptr)
 {
 #if defined(__APPLE__)
-    return LensCharacterRunMetalTest(p_Params, p_In, p_Out, p_GpuMs);
+    return GaajuRunMetalTest(p_Params, p_In, p_Out, p_GpuMs);
 #elif defined(LC_HAVE_CUDA)
-    return LensCharacterRunCudaTest(p_Params, p_In, p_Out, p_GpuMs);
+    return GaajuRunCudaTest(p_Params, p_In, p_Out, p_GpuMs);
 #else
     lc::LCParams P = p_Params;
     P.rowStride = P.width * 4;

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Convert the Lensfun XML database into LensCharacter profile JSON.
+"""Convert the Lensfun XML database into Gaaju profile JSON.
 
 Usage:  python3 -I import_lensfun.py <lensfun/data/db> <out.json>
 
@@ -182,7 +182,7 @@ def main():
                 p['name'] = f"{p['name']} (crop {p['calib']['crop']})"
             seen.add(pid)
             profiles.append(p)
-    out = {'format': 'lenscharacter-profiles', 'version': 1,
+    out = {'format': 'gaaju-profiles', 'version': 1,
            'attribution': 'Lens data from the Lensfun database, CC BY-SA 3.0, https://github.com/lensfun/lensfun',
            'profiles': profiles}
     out_path.write_text(json.dumps(out, separators=(',', ':'), ensure_ascii=False))

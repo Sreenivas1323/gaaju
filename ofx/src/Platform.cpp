@@ -110,12 +110,12 @@ std::string userDataDir()
 {
 #if defined(_WIN32)
     std::string base = env(L"APPDATA");
-    return base.empty() ? std::string() : join(base, "LensCharacter");
+    return base.empty() ? std::string() : join(base, "Gaaju");
 #elif defined(__APPLE__)
-    return env("HOME") + "/Library/Application Support/LensCharacter";
+    return env("HOME") + "/Library/Application Support/Gaaju";
 #else
     std::string xdg = env("XDG_DATA_HOME");
-    return (xdg.empty() ? env("HOME") + "/.local/share" : xdg) + "/LensCharacter";
+    return (xdg.empty() ? env("HOME") + "/.local/share" : xdg) + "/Gaaju";
 #endif
 }
 
@@ -124,16 +124,16 @@ std::string logFilePath()
 #if defined(_WIN32)
     std::string base = env(L"LOCALAPPDATA");
     if (base.empty()) return std::string();
-    std::string dir = join(base, "LensCharacter");
+    std::string dir = join(base, "Gaaju");
     makeDirs(dir);
-    return join(dir, "LensCharacter.log");
+    return join(dir, "Gaaju.log");
 #elif defined(__APPLE__)
     std::string home = env("HOME");
-    return home.empty() ? std::string() : home + "/Library/Logs/LensCharacter.log";
+    return home.empty() ? std::string() : home + "/Library/Logs/Gaaju.log";
 #else
     std::string dir = userDataDir();
     makeDirs(dir);
-    return dir + "/LensCharacter.log";
+    return dir + "/Gaaju.log";
 #endif
 }
 

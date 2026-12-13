@@ -1,4 +1,4 @@
-# LensCharacter OpenFX plugin — Windows build (CUDA for NVIDIA GPUs, CPU otherwise).
+# Gaaju OpenFX plugin — Windows build (CUDA for NVIDIA GPUs, CPU otherwise).
 # macOS builds with the Makefile instead.
 #
 #   build-windows.bat                 configure, build, and run the self-test (see WINDOWS.md)
@@ -25,7 +25,7 @@ if(NOT DEFINED CMAKE_CUDA_ARCHITECTURES)
     set(CMAKE_CUDA_ARCHITECTURES "75-real;86-real;89-real;89-virtual")
 endif()
 
-project(LensCharacter VERSION 0.4.1 LANGUAGES CXX)
+project(Gaaju VERSION 0.1.0 LANGUAGES CXX)
 
 # Resolve 21 installs the SDK under ProgramData; earlier versions put it next to the program
 string(REPLACE "\\" "/" _programData "$ENV{ProgramData}")
@@ -50,7 +50,7 @@ if(NOT EXISTS "${OFX_SDK}/Support/Library/ofxsCore.cpp")
     message(FATAL_ERROR "OpenFX SDK not found (OFX_SDK=\"${OFX_SDK}\"). Resolve installs it in one of:\n  ${_sdkList}\n"
                         "Install DaVinci Resolve, or pass -DOFX_SDK=<path to its Developer/OpenFX folder>.")
 endif()
-message(STATUS "LensCharacter: OpenFX SDK ${OFX_SDK}")
+message(STATUS "Gaaju: OpenFX SDK ${OFX_SDK}")
 
 set(LC_HAVE_CUDA OFF)
 if(LC_CUDA)
@@ -64,7 +64,7 @@ if(LC_CUDA)
                         "(with its Visual Studio integration) and delete the build folder to enable it.")
     endif()
 endif()
-message(STATUS "LensCharacter: CUDA render path ${LC_HAVE_CUDA}")
+message(STATUS "Gaaju: CUDA render path ${LC_HAVE_CUDA}")
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -102,9 +102,9 @@ target_compile_options(lc_core PUBLIC
     $<$<COMPILE_LANGUAGE:CUDA>:-Xcompiler=/utf-8 -Xcompiler=/wd4244>)
 set_target_properties(lc_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
-# The plugin: an OpenFX bundle around LensCharacter.ofx (a DLL)
-add_library(LensCharacter MODULE
-    ${SRC}/LensCharacterPlugin.cpp
+# The plugin: an OpenFX bundle around Gaaju.ofx (a DLL)
+add_library(Gaaju MODULE
+    ${SRC}/GaajuPlugin.cpp
     ${SRC}/LensBrowserWin.cpp
     ${SUP}/ofxsCore.cpp
     ${SUP}/ofxsImageEffect.cpp
@@ -114,41 +114,41 @@ add_library(LensCharacter MODULE
     ${SUP}/ofxsParams.cpp
     ${SUP}/ofxsProperty.cpp
     ${SUP}/ofxsPropertyValidation.cpp)
-target_include_directories(LensCharacter PRIVATE ${OFX_SDK}/OpenFX-1.4/include ${OFX_SDK}/Support/include)
-target_link_libraries(LensCharacter PRIVATE lc_core comctl32 user32 gdi32)
-target_compile_options(LensCharacter PRIVATE /wd4996)   # the SDK's own sprintf/strcpy use
-set_target_properties(LensCharacter PROPERTIES PREFIX "" SUFFIX ".ofx"
+target_include_directories(Gaaju PRIVATE ${OFX_SDK}/OpenFX-1.4/include ${OFX_SDK}/Support/include)
+target_link_libraries(Gaaju PRIVATE lc_core comctl32 user32 gdi32)
+target_compile_options(Gaaju PRIVATE /wd4996)   # the SDK's own sprintf/strcpy use
+set_target_properties(Gaaju PROPERTIES PREFIX "" SUFFIX ".ofx"
     LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/$<1:bin>")
 
-set(BUNDLE "${CMAKE_BINARY_DIR}/LensCharacter.ofx.bundle")
+set(BUNDLE "${CMAKE_BINARY_DIR}/Gaaju.ofx.bundle")
 file(GLOB PROFILES "${CMAKE_CURRENT_SOURCE_DIR}/resources/profiles/*.json")
-add_custom_command(TARGET LensCharacter POST_BUILD
+add_custom_command(TARGET Gaaju POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E remove_directory "${BUNDLE}"
     COMMAND ${CMAKE_COMMAND} -E make_directory "${BUNDLE}/Contents/Win64" "${BUNDLE}/Contents/Resources/profiles"
-    COMMAND ${CMAKE_COMMAND} -E copy "$<TARGET_FILE:LensCharacter>" "${BUNDLE}/Contents/Win64/LensCharacter.ofx"
+    COMMAND ${CMAKE_COMMAND} -E copy "$<TARGET_FILE:Gaaju>" "${BUNDLE}/Contents/Win64/Gaaju.ofx"
     COMMAND ${CMAKE_COMMAND} -E copy ${PROFILES} "${BUNDLE}/Contents/Resources/profiles/"
     COMMAND ${CMAKE_COMMAND} -E copy "${CMAKE_CURRENT_SOURCE_DIR}/resources/ATTRIBUTION.txt" "${BUNDLE}/Contents/Resources/"
-    COMMENT "Assembling LensCharacter.ofx.bundle")
+    COMMENT "Assembling Gaaju.ofx.bundle")
 
 # Self-test: library, mixer, CPU kernel, and CPU vs CUDA
 add_executable(selftest tests/selftest.cpp)
 target_link_libraries(selftest PRIVATE lc_core)
 set_target_properties(selftest PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/$<1:bin>")
-add_dependencies(selftest LensCharacter)   # it reads the profiles from the bundle
+add_dependencies(selftest Gaaju)   # it reads the profiles from the bundle
 
 enable_testing()
 add_test(NAME selftest COMMAND selftest "${CMAKE_BINARY_DIR}")
-set_tests_properties(selftest PROPERTIES ENVIRONMENT "LENSCHARACTER_PROFILES=${BUNDLE}/Contents/Resources/profiles")
+set_tests_properties(selftest PROPERTIES ENVIRONMENT "GAAJU_PROFILES=${BUNDLE}/Contents/Resources/profiles")
 
 install(DIRECTORY "${BUNDLE}" DESTINATION "${OFX_PLUGIN_DIR}")
 
-# Release download: build-win/dist/LensCharacter-<version>-windows-x64.zip, holding the bundle folder
+# Release download: build-win/dist/Gaaju-<version>-windows-x64.zip, holding the bundle folder
 #   cmake --build build-win --config Release --target release_zip
-set(ZIP "${CMAKE_BINARY_DIR}/dist/LensCharacter-${PROJECT_VERSION}-windows-x64.zip")
+set(ZIP "${CMAKE_BINARY_DIR}/dist/Gaaju-${PROJECT_VERSION}-windows-x64.zip")
 add_custom_target(release_zip
     COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_BINARY_DIR}/dist"
     COMMAND ${CMAKE_COMMAND} -E rm -f "${ZIP}"
-    COMMAND ${CMAKE_COMMAND} -E tar cf "${ZIP}" --format=zip LensCharacter.ofx.bundle
+    COMMAND ${CMAKE_COMMAND} -E tar cf "${ZIP}" --format=zip Gaaju.ofx.bundle
     WORKING_DIRECTORY "${CMAKE_BINARY_DIR}"
     COMMENT "Packaging ${ZIP}")
-add_dependencies(release_zip LensCharacter)
+add_dependencies(release_zip Gaaju)

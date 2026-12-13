@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate the built-in character profiles (ported from LensCharacter.dctl presets).
+"""Generate the built-in character profiles (ported from Gaaju.dctl presets).
 
 Usage:  python3 -I make_builtin_profiles.py <out.json>
 
@@ -102,7 +102,7 @@ def main():
                 p['vignetting'] = [{'focal': 0, 'aperture': 0, 'k': fit_vignette(vig)}]
         profiles.append(p)
 
-    json.dump({'format': 'lenscharacter-profiles', 'version': 1, 'profiles': profiles},
+    json.dump({'format': 'gaaju-profiles', 'version': 1, 'profiles': profiles},
               open(out_path, 'w'), indent=1)
     print(f'{len(profiles)} built-in profiles -> {out_path}')
 
