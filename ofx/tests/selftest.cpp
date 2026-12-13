@@ -392,6 +392,65 @@ int main(int argc, char** argv)
         }
     }
 
+    // Camera log curves against values computed from each maker's published formula in double
+    // precision: the code value of 18% grey, and what code values 0 and 1 decode to.
+    printf("Input encodings\n");
+    {
+        struct Ref { int enc; const char* name; double grey, at0, at1; };
+        const Ref refs[] = {
+            {lc::ENC_DAVINCI_INTERMEDIATE, "DaVinci Intermediate", 0.33604327238485526, 0.0, 100.00001227942333},
+            {lc::ENC_GAMMA24, "Gamma 2.4", 0.4894370895738783, 0.0, 1.0},
+            {lc::ENC_SRGB, "sRGB", 0.46135612950044164, 0.0, 1.0},
+            {lc::ENC_ACESCCT, "ACEScct", 0.4135884024924423, -0.006916877586898862, 222.8609442038076},
+            {lc::ENC_ACESCC, "ACEScc", 0.4135884024924423, 0.0011857371917920374, 222.8609442038076},
+            {lc::ENC_LOGC3, "ARRI LogC3", 0.39100683203408376, -0.01729041825527162, 55.079576698813185},
+            {lc::ENC_LOGC4, "ARRI LogC4", 0.2783958365482653, -0.01805699611991131, 469.8},
+            {lc::ENC_SLOG3, "Sony S-Log3", 0.41055718475073316, -0.014023695936443719, 38.42093433720254},
+            {lc::ENC_VLOG, "Panasonic V-Log", 0.42331144876013616, -0.022321428571428572, 46.08552795674034},
+            {lc::ENC_CLOG2, "Canon Log 2", 0.39825469203794917, -0.014726903701747047, 59.23450201202016},
+            {lc::ENC_CLOG3, "Canon Log 3", 0.3433893703739355, -0.0738133400250836, 14.668301411196483},
+            {lc::ENC_BMDFILM5, "Blackmagic Film Gen 5", 0.38356164383561653, -0.01116250026609362, 222.86094420380755},
+            {lc::ENC_LOG3G10, "RED Log3G10", 0.33333291202599186, -0.01, 184.32234764032498},
+            {lc::ENC_FLOG, "Fujifilm F-Log", 0.45931845866162124, -0.010630485651236872, 7.281324880488497},
+            {lc::ENC_FLOG2, "Fujifilm F-Log2", 0.39100724189123004, -0.010553373666864367, 58.250874019561095},
+            {lc::ENC_APPLELOG, "Apple Log", 0.4882724585268676, -0.05641088, 12.000002102815703},
+            {lc::ENC_DLOG, "DJI D-Log", 0.39876462645826194, -0.015419087136929459, 41.99939267086707},
+        };
+        auto close = [](double got, double want) { return std::fabs(got - want) <= 2e-5 + 3e-4 * std::fabs(want); };
+
+        // A ramp of code values through an ideal lens must come back unchanged, on the GPU too
+        const int RW = 256, RH = 8;
+        std::vector<float> ramp((size_t)RW * RH * 4), rampOut(ramp.size());
+        for (int y = 0; y < RH; y++)
+            for (int x = 0; x < RW; x++)
+            {
+                float* q = &ramp[((size_t)y * RW + x) * 4];
+                q[0] = (float)x / (RW - 1); q[1] = q[0] * 0.9f + 0.05f; q[2] = 1.0f - q[0]; q[3] = 1.0f;
+            }
+
+        for (const Ref& r : refs)
+        {
+            double g = lc::decode(r.enc, (float)r.grey), z = lc::decode(r.enc, 0.0f), o = lc::decode(r.enc, 1.0f);
+            double trip = 0;
+            for (int i = 0; i <= 512; i++)
+            {
+                float v = (float)i / 512.0f;
+                trip = std::max(trip, (double)std::fabs(lc::encode(r.enc, lc::decode(r.enc, v)) - v));
+            }
+            lc::FrameSettings id;
+            id.width = RW; id.height = RH; id.rowStride = RW * 4;
+            id.encoding = r.enc;
+            id.defocus = 0.0f;
+            lc::LCParams Pi = lc::buildParams(id);
+            int rcI = runGpu(Pi, ramp.data(), rampOut.data());
+            double pass = 0;
+            for (size_t i = 0; i < ramp.size(); i++) pass = std::max(pass, (double)std::fabs(rampOut[i] - ramp[i]));
+            CHECK(close(g, 0.18) && close(z, r.at0) && close(o, r.at1) && trip < 5e-5 && rcI == 0 && pass < 1e-4,
+                  "%-22s grey %.5f -> %.5f, 0 -> %+.5f, 1 -> %.4g; round trip %.1e; through the %s %.1e",
+                  r.name, r.grey, g, z, o, trip, kGpu ? kGpu : "CPU", pass);
+        }
+    }
+
     // Coma and fringing on a lens that has nothing else, in linear light with plain averaging
     // (Highlight Boost 0), so each is a convolution whose result the optics formulas predict.
     auto traitLens = [](float coma, float fringe, float hue) {

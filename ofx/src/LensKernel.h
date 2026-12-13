@@ -61,7 +61,10 @@ using std::fmax; using std::fmin; using std::pow; using std::fmod; using std::lo
 using std::exp2; using std::round;
 #endif
 
-enum { ENC_LINEAR = 0, ENC_DAVINCI_INTERMEDIATE = 1, ENC_GAMMA24 = 2 };
+// Input encodings. The numbers are stored in projects: append, never reorder.
+enum { ENC_LINEAR = 0, ENC_DAVINCI_INTERMEDIATE = 1, ENC_GAMMA24 = 2, ENC_SRGB = 3, ENC_ACESCCT = 4, ENC_ACESCC = 5,
+       ENC_LOGC3 = 6, ENC_LOGC4 = 7, ENC_SLOG3 = 8, ENC_VLOG = 9, ENC_CLOG2 = 10, ENC_CLOG3 = 11, ENC_BMDFILM5 = 12,
+       ENC_LOG3G10 = 13, ENC_FLOG = 14, ENC_FLOG2 = 15, ENC_APPLELOG = 16, ENC_DLOG = 17, ENC_COUNT = 18 };
 enum { FOCUS_UNIFORM = 0, FOCUS_RADIAL = 1, FOCUS_ALPHA = 2, FOCUS_ALPHA_INV = 3 };
 
 #define LC_MAX_MIPS 10
@@ -157,21 +160,134 @@ LC_FN float goldenAngle(int i)
 }
 
 // ---- transfer functions -------------------------------------------------------------
+// Each camera curve decodes a full-range encoded value (code value / 1023) to scene-linear
+// light with 0.18 = mid grey, from the maker's published constants (cross-checked against the
+// colour-science library and the ACES input transforms). Only the curve is undone: the image
+// stays in its own primaries, which is all a blur in linear light needs. encode() is the exact
+// algebraic inverse of decode(), so an untouched pixel comes back as it went in.
+#define LC_LOG2_10 3.321928095f    // 10^x = exp2(x · log2 10)
+#define LC_LOG10_2 0.3010299957f   // log10 x = log2 x · log10 2
+#define LC_LOG2_E  1.442695041f    // e^x = exp2(x · log2 e)
+#define LC_LN_2    0.6931471806f   // ln x = log2 x · ln 2
+
+LC_FN float lcPow10(float x) { return exp2(x * LC_LOG2_10); }
+LC_FN float lcLog10(float x) { return log2(x) * LC_LOG10_2; }
+
+// Display encodings clip highlights at 1.0; everything else here is scene-referred
+LC_FN bool displayReferred(int enc) { return enc == ENC_GAMMA24 || enc == ENC_SRGB; }
+
 LC_FN float decode(int enc, float v)
 {
+    if (enc == ENC_LINEAR) return v;
     if (enc == ENC_DAVINCI_INTERMEDIATE)
         return v <= 0.02740668f ? v / 10.44426855f : exp2(v / 0.07329248f - 7.0f) - 0.0075f;
     if (enc == ENC_GAMMA24)
         return v > 0.0f ? pow(v, 2.4f) : v;
+    if (enc == ENC_SRGB)
+        return v <= 0.04045f ? v / 12.92f : pow((v + 0.055f) / 1.055f, 2.4f);
+    if (enc == ENC_ACESCCT)
+        return v > 0.155251141552511f ? exp2(v * 17.52f - 9.72f) : (v - 0.0729055341958355f) / 10.5402377416545f;
+    if (enc == ENC_ACESCC)
+        return v < -0.3013698630136986f ? (exp2(v * 17.52f - 9.72f) - 1.52587890625e-5f) * 2.0f : exp2(v * 17.52f - 9.72f);
+    if (enc == ENC_LOGC3)      // EI 800
+        return v > 0.149657834f ? (lcPow10((v - 0.385537f) / 0.247190f) - 0.052272f) / 5.555556f : (v - 0.092809f) / 5.367655f;
+    if (enc == ENC_LOGC4)
+        return v >= 0.0f ? (exp2(14.0f * (v - 0.09286412512f) / 0.9071358749f + 6.0f) - 64.0f) / 2231.826309f
+                         : v * 0.1135972086f - 0.01805699612f;
+    if (enc == ENC_SLOG3)
+        return v >= 0.1673609919f ? lcPow10((v * 1023.0f - 420.0f) / 261.5f) * 0.19f - 0.01f
+                                  : (v * 1023.0f - 95.0f) * 0.01125f / 76.2102946929f;
+    if (enc == ENC_VLOG)
+        return v < 0.181f ? (v - 0.125f) / 5.6f : lcPow10((v - 0.598206f) / 0.241514f) - 0.00873f;
+    if (enc == ENC_CLOG2)      // Canon's curve returns 0.2 for mid grey; × 0.9 makes it 0.18
+    {
+        float x = v < 0.092864125f ? -(lcPow10((0.092864125f - v) / 0.24136077f) - 1.0f) / 87.099375f
+                                   : (lcPow10((v - 0.092864125f) / 0.24136077f) - 1.0f) / 87.099375f;
+        return 0.9f * x;
+    }
+    if (enc == ENC_CLOG3)
+    {
+        float x;
+        if (v < 0.097465473f)       x = -(lcPow10((0.12783901f - v) / 0.36726845f) - 1.0f) / 14.98325f;
+        else if (v <= 0.15277891f)  x = (v - 0.12512219f) / 1.9754798f;
+        else                        x = (lcPow10((v - 0.12240537f) / 0.36726845f) - 1.0f) / 14.98325f;
+        return 0.9f * x;
+    }
+    if (enc == ENC_BMDFILM5)   // natural exponential
+        return v < 0.1338837831f ? (v - 0.09246575342f) / 8.283605932f
+                                 : exp2((v - 0.5300133392f) / 0.08692876065f * LC_LOG2_E) - 0.005494072432f;
+    if (enc == ENC_LOG3G10)
+        return v < 0.0f ? v / 15.1927f - 0.01f : (lcPow10(v / 0.224282f) - 1.0f) / 155.975327f - 0.01f;
+    if (enc == ENC_FLOG)
+        return v < 0.1005377752f ? (v - 0.092864f) / 8.735631f : (lcPow10((v - 0.790453f) / 0.344676f) - 0.009468f) / 0.555556f;
+    if (enc == ENC_FLOG2)
+        return v < 0.1006866854f ? (v - 0.092864f) / 8.799461f : (lcPow10((v - 0.384316f) / 0.245281f) - 0.064829f) / 5.555556f;
+    if (enc == ENC_APPLELOG)
+    {
+        if (v >= 0.208555316f) return exp2((v - 0.69336945f) / 0.08550479f) - 0.00964052f;
+        return v >= 0.0f ? sqrt(v / 47.28711236f) - 0.05641088f : -0.05641088f;
+    }
+    if (enc == ENC_DLOG)
+        return v <= 0.14f ? (v - 0.0929f) / 6.025f : (lcPow10(3.89616f * v - 2.27752f) - 0.0108f) / 0.9892f;
     return v;
 }
 
 LC_FN float encode(int enc, float v)
 {
+    if (enc == ENC_LINEAR) return v;
     if (enc == ENC_DAVINCI_INTERMEDIATE)
         return v <= 0.00262409f ? v * 10.44426855f : (log2(v + 0.0075f) + 7.0f) * 0.07329248f;
     if (enc == ENC_GAMMA24)
         return v > 0.0f ? pow(v, 1.0f / 2.4f) : v;
+    if (enc == ENC_SRGB)
+        return v <= 0.0031308049f ? v * 12.92f : 1.055f * pow(v, 1.0f / 2.4f) - 0.055f;
+    if (enc == ENC_ACESCCT)
+        return v > 0.0078125f ? (log2(v) + 9.72f) / 17.52f : v * 10.5402377416545f + 0.0729055341958355f;
+    if (enc == ENC_ACESCC)
+        return v < 3.0517578125e-5f ? (log2(1.52587890625e-5f + fmax(v, 0.0f) * 0.5f) + 9.72f) / 17.52f : (log2(v) + 9.72f) / 17.52f;
+    if (enc == ENC_LOGC3)
+        return v > 0.010591f ? 0.247190f * lcLog10(5.555556f * v + 0.052272f) + 0.385537f : v * 5.367655f + 0.092809f;
+    if (enc == ENC_LOGC4)
+        return v >= -0.01805699612f ? (log2(2231.826309f * v + 64.0f) - 6.0f) / 14.0f * 0.9071358749f + 0.09286412512f
+                                    : (v + 0.01805699612f) / 0.1135972086f;
+    if (enc == ENC_SLOG3)
+        return v >= 0.01125f ? (420.0f + lcLog10((v + 0.01f) / 0.19f) * 261.5f) / 1023.0f
+                             : (v * 76.2102946929f / 0.01125f + 95.0f) / 1023.0f;
+    if (enc == ENC_VLOG)
+        return v < 0.01f ? v * 5.6f + 0.125f : 0.241514f * lcLog10(v + 0.00873f) + 0.598206f;
+    if (enc == ENC_CLOG2)
+    {
+        float x = v / 0.9f;
+        return x < 0.0f ? 0.092864125f - 0.24136077f * lcLog10(1.0f - 87.099375f * x)
+                        : 0.092864125f + 0.24136077f * lcLog10(87.099375f * x + 1.0f);
+    }
+    if (enc == ENC_CLOG3)
+    {
+        float x = v / 0.9f;
+        if (x < -0.014f) return 0.12783901f - 0.36726845f * lcLog10(1.0f - 14.98325f * x);
+        if (x <= 0.014f) return x * 1.9754798f + 0.12512219f;
+        return 0.12240537f + 0.36726845f * lcLog10(14.98325f * x + 1.0f);
+    }
+    if (enc == ENC_BMDFILM5)
+        return v < 0.005f ? v * 8.283605932f + 0.09246575342f
+                          : 0.08692876065f * LC_LN_2 * log2(v + 0.005494072432f) + 0.5300133392f;
+    if (enc == ENC_LOG3G10)
+    {
+        float x = v + 0.01f;
+        return x < 0.0f ? x * 15.1927f : 0.224282f * lcLog10(x * 155.975327f + 1.0f);
+    }
+    if (enc == ENC_FLOG)
+        return v < 0.00087844f ? v * 8.735631f + 0.092864f : 0.344676f * lcLog10(0.555556f * v + 0.009468f) + 0.790453f;
+    if (enc == ENC_FLOG2)
+        return v < 0.000889f ? v * 8.799461f + 0.092864f : 0.245281f * lcLog10(5.555556f * v + 0.064829f) + 0.384316f;
+    if (enc == ENC_APPLELOG)
+    {
+        if (v >= 0.01f) return 0.08550479f * log2(v + 0.00964052f) + 0.69336945f;
+        float x = v + 0.05641088f;
+        return x > 0.0f ? 47.28711236f * x * x : 0.0f;
+    }
+    if (enc == ENC_DLOG)
+        return v <= 0.0078174274f ? v * 6.025f + 0.0929f : (lcLog10(0.9892f * v + 0.0108f) + 2.27752f) / 3.89616f;
     return v;
 }
 
@@ -233,7 +349,7 @@ LC_FN float bokehWeight(LC_CONST LCParams& P, float r, float g, float b)
 // into a flat, full-brightness disc the size of the halo.
 LC_FN float glowWeight(LC_CONST LCParams& P, float r, float g, float b)
 {
-    if (P.encoding != ENC_GAMMA24) return 1.0f;
+    if (!displayReferred(P.encoding)) return 1.0f;
     float hl = fmax(luma(r, g, b) - 0.5f, 0.0f) * 3.0f;
     return 1.0f + 2.0f * hlWeight(P, hl);
 }

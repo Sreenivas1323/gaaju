@@ -465,7 +465,7 @@ void GaajuPlugin::suggestHighlightBoost(double p_Time)
     if (current != kDisplay && current != kScene) return;
     int encoding = lc::ENC_GAMMA24;
     m_Encoding->getValueAtTime(p_Time, encoding);
-    m_HlBoost->setValue(encoding == lc::ENC_GAMMA24 ? kDisplay : kScene);
+    m_HlBoost->setValue(lc::displayReferred(encoding) ? kDisplay : kScene);
 }
 
 // ---- render ----------------------------------------------------------------------------------
@@ -734,10 +734,13 @@ void GaajuFactory::describeInContext(ImageEffectDescriptor& p_Desc, ContextEnum)
     {
         ChoiceParamDescriptor* c = p_Desc.defineChoiceParam("encoding");
         c->setLabels("Input Encoding", "Input Encoding", "Input Encoding");
-        c->setHint("How the clip is encoded on this node. The optics are simulated in linear light, so set this to match your timeline.");
-        c->appendOption("Linear");
-        c->appendOption("DaVinci Intermediate");
-        c->appendOption("Gamma 2.4 (Rec.709)");
+        c->setHint("How the clip is encoded when it reaches this node. The optics are simulated in linear light, so set this to match: your timeline's space if the project is colour managed, or the camera's log curve if the node sits before any conversion.");
+        // In the order of the ENC_ values in LensKernel.h, which projects store
+        const char* encodings[lc::ENC_COUNT] = {
+            "Linear", "DaVinci Intermediate", "Gamma 2.4 (Rec.709)", "sRGB", "ACEScct", "ACEScc",
+            "ARRI LogC3", "ARRI LogC4", "Sony S-Log3", "Panasonic V-Log", "Canon Log 2", "Canon Log 3",
+            "Blackmagic Film Gen 5", "RED Log3G10", "Fujifilm F-Log", "Fujifilm F-Log2", "Apple Log", "DJI D-Log"};
+        for (const char* e : encodings) c->appendOption(e);
         c->setDefault(2);
         ui.place(c);
     }
