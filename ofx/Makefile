@@ -3,6 +3,7 @@
 #
 #   make            build Gaaju.ofx.bundle
 #   make test       build and run the CPU + Metal self-test
+#   make bench      time each part of the look on a UHD frame
 #   make install    copy the bundle into /Library/OFX/Plugins (restart Resolve afterwards)
 
 OFX_SDK ?= /Library/Application Support/Blackmagic Design/DaVinci Resolve/Developer/OpenFX
@@ -70,6 +71,13 @@ build/selftest: tests/selftest.cpp $(TEST_OBJS) src/*.h | build
 test: build/selftest $(BUNDLE)
 	GAAJU_PROFILES=$(BUNDLE)/Contents/Resources/profiles ./build/selftest build
 
+# Cost of each part of the look on a UHD frame (GPU time)
+build/bench: tests/bench.cpp $(TEST_OBJS) src/*.h | build
+	$(CXX) tests/bench.cpp $(TEST_OBJS) -o $@ $(CXXFLAGS) -framework Metal -framework Foundation -framework Cocoa
+
+bench: build/bench $(BUNDLE)
+	GAAJU_PROFILES=$(BUNDLE)/Contents/Resources/profiles ./build/bench
+
 # Deliberately not depending on $(BUNDLE): under sudo that would rebuild files as root.
 install:
 	@test -d $(BUNDLE) || { echo "Run make first (without sudo)"; exit 1; }
@@ -94,4 +102,4 @@ pkg: $(BUNDLE)
 	productbuild --package build/Gaaju-component.pkg --identifier io.github.sreenivas1323.gaaju.installer \
 	             --version $(VERSION) $(PKG)
 
-.PHONY: all test install clean pkg
+.PHONY: all test bench install clean pkg

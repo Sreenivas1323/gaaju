@@ -640,11 +640,13 @@ LC_FN LCColor shade(LC_CONST LCParams& P, LC_SRC src, LC_SRC mips, LC_SRC dep, i
     {
         // A disc of radius R px needs roughly R² samples to cover it; small blurs need far
         // fewer than the maximum, which is where most of the frame sits in Sharp Centre mode.
-        // A comet is denser at its head than along its tail, so it takes four times the
-        // samples its area alone suggests (fewer left its centre of light about 7% short).
+        // A comet is denser at its head than along its tail, so it takes twice the samples
+        // its area alone suggests (with no margin its centre of light came out 7% short).
+        // Where nothing is defocused, only a small coma or fringe footprint is left to cover,
+        // and eight samples do it.
         int N = P.samples;
         if (P.adaptiveSamples != 0)
-            N = (int)fmin((float)P.samples, fmax(12.0f, (RpxMax * RpxMax + 4.0f * comaArea) * 0.9f));
+            N = (int)fmin((float)P.samples, fmax(Rpx > 0.02f ? 12.0f : 8.0f, (RpxMax * RpxMax + 2.0f * comaArea) * 0.9f));
         float loca = P.loca;
         float extent = 1.0f + fabs(loca) * 0.35f;
         float eR = 1.0f + loca * 0.35f;
@@ -679,12 +681,23 @@ LC_FN LCColor shade(LC_CONST LCParams& P, LC_SRC src, LC_SRC mips, LC_SRC dep, i
         // (green, in focus, would blur). Green, and whichever of red and blue does not fringe,
         // come from one read at the shared defocus radius. Red and blue share a second read
         // when their radii match or only one of them fringes, and take one each otherwise.
+        //
+        // Where the defocus or the coma is much wider than the fringe, every channel wants
+        // practically the same level, and a single read with red and blue at their own radii
+        // does (fringeSplit false). Where nothing but the fringe blurs, the shared read would fetch the same
+        // pixel for every sample, so the sharp value stands in for it (sharedIsSharp).
         bool fringeR = RpxR - Rpx > 0.01f, fringeB = RpxB - Rpx > 0.01f;
         bool fringeOn = fringeR || fringeB;
-        bool splitRB = fringeR && fringeB && fabs(RpxR - RpxB) > 0.01f;
+        float gapAll2 = LC_PI * RpxMax * RpxMax * shapeK + comaArea;   // × invN = gap², widest channel
+        float gapG2 = LC_PI * Rpx * Rpx * shapeK + comaArea;           // the same for green
+        bool fringeSplit = fringeOn && gapAll2 > 1.44f * gapG2;        // gaps more than 20% apart
+        bool splitRB = fringeSplit && fringeR && fringeB && fabs(RpxR - RpxB) > 0.01f;
+        bool sharedIsSharp = fringeSplit && Rpx + 3.0f * fabs(comaC) < 0.02f;
+        // In the single read, fringing moves red and blue off green by up to their extra radius
+        bool sameSpotAll = sameSpotFor(lod, caShift + (RpxMax - Rpx));
         LCLod lodG = lod, lodR = lod, lodB = lod;
         bool sameSpotG = sameSpot;
-        if (fringeOn)
+        if (fringeSplit)
         {
             lodG = lodFor(P, LC_FSQRT(invN * (LC_PI * Rpx * Rpx * shapeK + comaArea)), P.mipBias);
             sameSpotG = sameSpotFor(lodG, caShift);
@@ -746,15 +759,31 @@ LC_FN LCColor shade(LC_CONST LCParams& P, LC_SRC src, LC_SRC mips, LC_SRC dep, i
                 if (depthW <= 0.0f) continue;
             }
 
-            // All channels at the shared defocus radius
-            LCPre sp = fetchPre(src, mips, P, lodG,
-                                xR + ux * Rpx - cox, yR + uy * Rpx - coy,
-                                xG + ux * Rpx - cox, yG + uy * Rpx - coy,
-                                xB + ux * Rpx - cox, yB + uy * Rpx - coy, SET_BOKEH, sameSpotG);
-            float sR = sp.r, sG = sp.g, sB = sp.b;
-            float swR = sp.w, swG = sp.w, swB = sp.w;
-            if (fringeOn)
+            float sR = shR, sG = shG, sB = shB;
+            float swR = 1.0f, swG = 1.0f, swB = 1.0f;
+            if (!fringeSplit)
             {
+                // One read: each channel at its own radius (all the same without fringing)
+                LCPre sp = fetchPre(src, mips, P, lod,
+                                    xR + ux * RpxR - cox, yR + uy * RpxR - coy,
+                                    xG + ux * Rpx - cox, yG + uy * Rpx - coy,
+                                    xB + ux * RpxB - cox, yB + uy * RpxB - coy, SET_BOKEH, sameSpotAll);
+                sR = sp.r; sG = sp.g; sB = sp.b;
+                swR = sp.w; swG = sp.w; swB = sp.w;
+            }
+            else
+            {
+                if (!sharedIsSharp)
+                {
+                    // All channels at the shared defocus radius
+                    LCPre sp = fetchPre(src, mips, P, lodG,
+                                        xR + ux * Rpx - cox, yR + uy * Rpx - coy,
+                                        xG + ux * Rpx - cox, yG + uy * Rpx - coy,
+                                        xB + ux * Rpx - cox, yB + uy * Rpx - coy, SET_BOKEH, sameSpotG);
+                    sR = sp.r; sG = sp.g; sB = sp.b;
+                    swR = sp.w; swG = sp.w; swB = sp.w;
+                }
+
                 float fxR = xR + ux * RpxR - cox, fyR = yR + uy * RpxR - coy;
                 float fxB = xB + ux * RpxB - cox, fyB = yB + uy * RpxB - coy;
                 if (splitRB)

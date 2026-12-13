@@ -27,7 +27,7 @@ What works today:
 
 What is being added, in this order:
 
-1. Faster full-quality playback
+1. Faster full-quality playback. On an M4 Max a UHD frame takes roughly 25 to 30 ms in Fast quality, which plays in real time at 24 fps, and roughly 55 to 60 ms in Full. `make bench` shows where the time goes.
 2. Bloom, colour cast, a master blend and the remaining controls a full lens simulator needs
 3. Measured profiles for bokeh, coma, bloom and fringing, captured from real lenses
 
@@ -42,7 +42,8 @@ You need the Xcode Command Line Tools and DaVinci Resolve, which ships the OpenF
 ```bash
 cd ofx
 make            # build/Gaaju.ofx.bundle
-make test       # CPU/GPU agreement, overdrive limits, lens browser snapshots
+make test       # CPU/GPU agreement, optics checks, camera curves, lens browser snapshots
+make bench      # GPU time of each part of the look on a UHD frame
 sudo make install
 ```
 
