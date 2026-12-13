@@ -28,7 +28,7 @@
 
 #define kPluginName "Gaaju"
 #define kPluginGrouping "Gaaju"
-#define kPluginDescription "Lens emulation from measured profiles: distortion, chromatic aberration, vignetting, bokeh and glow. Mix traits from different lenses and overdrive them."
+#define kPluginDescription "Lens emulation from measured profiles: distortion, chromatic aberration, vignetting, bokeh, coma, fringing and glow. Mix traits from different lenses and overdrive them."
 #define kPluginIdentifier "io.github.sreenivas1323.gaaju"
 #define kPluginVersionMajor 0
 #define kPluginVersionMinor 1
@@ -155,6 +155,8 @@ private:
 
     DoubleParam* m_Look[4];     // distortion, CA, vignetting, bokeh character
     DoubleParam* m_LookGlow;
+    DoubleParam* m_LookComa;
+    DoubleParam* m_LookFringe;
 
     DoubleParam* m_Defocus; ChoiceParam* m_FocusMode;
     DoubleParam* m_FocusRadius; DoubleParam* m_FocusFalloff; DoubleParam* m_FocusFloor;
@@ -170,6 +172,7 @@ private:
     IntParam* m_cBlades;
     DoubleParam *m_cCurve, *m_cRotation, *m_cCatEye, *m_cSwirl, *m_cField, *m_cRim, *m_cOnion;
     DoubleParam *m_cLoca, *m_cGlow, *m_cVeil, *m_cSqueeze, *m_cTint, *m_cMaxAperture;
+    DoubleParam *m_cComa, *m_cFringe, *m_cFringeHue;
 };
 
 GaajuPlugin::GaajuPlugin(OfxImageEffectHandle p_Handle)
@@ -186,6 +189,8 @@ GaajuPlugin::GaajuPlugin(OfxImageEffectHandle p_Handle)
 
     for (int i = 0; i < 4; i++) m_Look[i] = fetchDoubleParam(P("look", kSlots[i]));
     m_LookGlow = fetchDoubleParam("lookGlow");
+    m_LookComa = fetchDoubleParam("lookComa");
+    m_LookFringe = fetchDoubleParam("lookFringe");
 
     m_Defocus = fetchDoubleParam("defocus");
     m_FocusMode = fetchChoiceParam("focusMode");
@@ -230,6 +235,9 @@ GaajuPlugin::GaajuPlugin(OfxImageEffectHandle p_Handle)
     m_cSqueeze = fetchDoubleParam("cSqueeze");
     m_cTint = fetchDoubleParam("cTint");
     m_cMaxAperture = fetchDoubleParam("cMaxAperture");
+    m_cComa = fetchDoubleParam("cComa");
+    m_cFringe = fetchDoubleParam("cFringe");
+    m_cFringeHue = fetchDoubleParam("cFringeHue");
 
     refreshInfo();
 }
@@ -282,6 +290,9 @@ lc::ProfilePtr GaajuPlugin::buildCustom(double t) const
     ch.veil = (float)m_cVeil->getValueAtTime(t);
     ch.squeeze = (float)m_cSqueeze->getValueAtTime(t);
     ch.tint = (float)m_cTint->getValueAtTime(t);
+    ch.coma = (float)m_cComa->getValueAtTime(t);
+    ch.fringe = (float)m_cFringe->getValueAtTime(t);
+    ch.fringeHue = (float)m_cFringeHue->getValueAtTime(t);
     p->hasCharacter = true;
     return p;
 }
@@ -387,6 +398,9 @@ void GaajuPlugin::copyBaseIntoCustom(double t)
         m_cVeil->setValue(c.veil);
         m_cSqueeze->setValue(c.squeeze);
         m_cTint->setValue(c.tint);
+        m_cComa->setValue(c.coma);
+        m_cFringe->setValue(c.fringe);
+        m_cFringeHue->setValue(c.fringeHue);
     }
     m_CustomName->setValue(base->name + " custom");
     m_LensId->setValue("custom");
@@ -532,6 +546,8 @@ void GaajuPlugin::render(const RenderArguments& p_Args)
         slots[i]->overdrive = (float)m_Look[i]->getValueAtTime(t);
     }
     s.glowScale = (float)m_LookGlow->getValueAtTime(t);
+    s.comaScale = (float)m_LookComa->getValueAtTime(t);
+    s.fringeScale = (float)m_LookFringe->getValueAtTime(t);
     m_Quality->getValueAtTime(t, s.quality);
     {
         // Blur scales from the wide-open aperture of the lens that supplies the bokeh
@@ -748,6 +764,8 @@ void GaajuFactory::describeInContext(ImageEffectDescriptor& p_Desc, ContextEnum)
     for (int i = 0; i < 4; i++)
         ui.dbl(P("look", kSlots[i]), lookLabels[i], lookHints[i], 1.0, 0, 1000, 0, lookMax[i]);
     ui.dbl("lookGlow", "Glow and Haze", "Halo around highlights and low-contrast veil. 1 = the lens as profiled.", 1.0, 0, 100, 0, 3);
+    ui.dbl("lookComa", "Coma", "Bright points smear into comet shapes toward the corners, strongest wide open. 1 = the lens as profiled, 0 = none.", 1.0, 0, 100, 0, 3);
+    ui.dbl("lookFringe", "Fringing", "Coloured halo around bright, high-contrast edges, even where the image is in focus. 1 = the lens as profiled, 0 = none.", 1.0, 0, 100, 0, 3);
 
     // Focus
     ui.beginGroup("grpFocus", "Focus", true);
@@ -820,6 +838,9 @@ void GaajuFactory::describeInContext(ImageEffectDescriptor& p_Desc, ContextEnum)
     ui.dbl("cVeil", "Haze", "Low-contrast lift from scattered light", 0.02, 0, 0.5, 0, 0.5);
     ui.dbl("cSqueeze", "Anamorphic Squeeze", "Oval bokeh, 2 = classic 2x anamorphic", 1, 1, 2, 1, 2);
     ui.dbl("cTint", "Coating Tint", "Negative = cool, positive = warm", 0, -1, 1, -1, 1);
+    ui.dbl("cComa", "Coma", "Comet-shaped smear of bright points toward the corners. Negative points the tail toward the centre.", 0.2, -2, 2, -1, 1);
+    ui.dbl("cFringe", "Fringing", "Coloured halo on bright edges, even in focus", 0.2, 0, 2, 0, 1);
+    ui.dbl("cFringeHue", "Fringing Colour", "-1 = red, 0 = purple, 1 = blue", 0, -1, 1, -1, 1);
     ui.dbl("cMaxAperture", "Wide Open (f-stop)", "This lens's maximum aperture. Blur is defined wide open and shrinks as you stop down.", 2.0, 0.7, 22, 0.95, 8);
     ui.button("customSave", "Save To My Lenses", "Saves this lens under the name above so it appears in the lens browser");
     ui.button("reloadLibrary", "Reload Lens Library", "Re-reads lens files from disk");

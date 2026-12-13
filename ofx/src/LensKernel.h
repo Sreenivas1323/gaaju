@@ -96,6 +96,13 @@ struct LCParams
     float blades, curve, rotation, catEye, swirl, field, rim, onion, loca;
     float glow, veil, squeeze, tint;
 
+    // Coma: third-order coma coefficient in pixels at the frame corner. A point there smears
+    // into a comet about 3 × comaPx long; positive points the tail outward.
+    float comaPx;
+    // Fringing (axial colour): extra blur radius in pixels for red and blue, on top of the
+    // defocus they share with green. Green stays put, so bright edges grow a coloured halo.
+    float fringeRPx, fringeBPx;
+
     // Defocus
     float defocusPx;
     float focusFloorPx;                // defocus inside the sharp area (Sharp Area Softness); 0 = fully sharp
@@ -472,17 +479,28 @@ LC_FN LCColor shade(LC_CONST LCParams& P, LC_SRC src, LC_SRC mips, int px, int p
     float outR = shR, outG = shG, outB = shB;
 
     // Bokeh gather: shaped aperture kernel that changes across the field
+    // Coma grows linearly with field height; fringing is weakest on axis.
+    float comaC = P.comaPx * r;
+    float fringeField = 0.5f + 0.5f * r2;
+    float RpxR = Rpx + P.fringeRPx * fringeField;
+    float RpxB = Rpx + P.fringeBPx * fringeField;
+    float RpxMax = fmax(RpxR, RpxB);
+    // The comet of a coma'd point covers about 3·C² px² (a 60° wedge 3C long)
+    float comaArea = 3.0f * comaC * comaC;
+
     // Bilinear samples make the gather shrink smoothly to the sharp image as Rpx goes to 0, so
     // the blur is used from a twentieth of a pixel up (it used to fade in from 0.6 to 2 px,
     // which looked like a sharp image under a soft haze rather than a slight defocus)
-    float blurMix = sstep(0.02f, 0.1f, Rpx);
+    float blurMix = sstep(0.02f, 0.1f, RpxMax + 3.0f * fabs(comaC));
     if (blurMix > 0.0f)
     {
         // A disc of radius R px needs roughly R² samples to cover it; small blurs need far
         // fewer than the maximum, which is where most of the frame sits in Sharp Centre mode.
+        // A comet is denser at its head than along its tail, so it takes four times the
+        // samples its area alone suggests (fewer left its centre of light about 7% short).
         int N = P.samples;
         if (P.adaptiveSamples != 0)
-            N = (int)fmin((float)P.samples, fmax(12.0f, Rpx * Rpx * 0.9f));
+            N = (int)fmin((float)P.samples, fmax(12.0f, (RpxMax * RpxMax + 4.0f * comaArea) * 0.9f));
         float loca = P.loca;
         float extent = 1.0f + fabs(loca) * 0.35f;
         float eR = 1.0f + loca * 0.35f;
@@ -507,9 +525,31 @@ LC_FN LCColor shade(LC_CONST LCParams& P, LC_SRC src, LC_SRC mips, int px, int p
 
         // Pyramid level that fills the gaps between samples (see LCParams::mipLevels). The
         // disc's area is stretched by swirl and squeeze, and the gap with it.
-        float gap = Rpx * extent * LC_FSQRT(LC_PI * invN * tStretch * rSquash * fmax(P.squeeze, 0.05f));
-        LCLod lod = lodFor(P, gap, P.mipBias);
+        float shapeK = extent * extent * tStretch * rSquash * fmax(P.squeeze, 0.05f);
+        LCLod lod = lodFor(P, LC_FSQRT(invN * (LC_PI * RpxMax * RpxMax * shapeK + comaArea)), P.mipBias);
         bool sameSpot = sameSpotFor(lod, caShift);
+
+        // Fringing gives red and blue a wider disc than green from the same samples, so their
+        // gaps differ and each needs the pyramid level that suits its own radius: read at the
+        // level chosen for the widest, a narrower channel comes out softer than it should
+        // (green, in focus, would blur). Green, and whichever of red and blue does not fringe,
+        // come from one read at the shared defocus radius. Red and blue share a second read
+        // when their radii match or only one of them fringes, and take one each otherwise.
+        bool fringeR = RpxR - Rpx > 0.01f, fringeB = RpxB - Rpx > 0.01f;
+        bool fringeOn = fringeR || fringeB;
+        bool splitRB = fringeR && fringeB && fabs(RpxR - RpxB) > 0.01f;
+        LCLod lodG = lod, lodR = lod, lodB = lod;
+        bool sameSpotG = sameSpot;
+        if (fringeOn)
+        {
+            lodG = lodFor(P, LC_FSQRT(invN * (LC_PI * Rpx * Rpx * shapeK + comaArea)), P.mipBias);
+            sameSpotG = sameSpotFor(lodG, caShift);
+        }
+        if (splitRB)
+        {
+            lodR = lodFor(P, LC_FSQRT(invN * (LC_PI * RpxR * RpxR * shapeK + comaArea)), P.mipBias);
+            lodB = lodFor(P, LC_FSQRT(invN * (LC_PI * RpxB * RpxB * shapeK + comaArea)), P.mipBias);
+        }
 
         float aR = 0.0f, aG = 0.0f, aB = 0.0f;
         float wR = 0.0f, wG = 0.0f, wB = 0.0f;
@@ -538,10 +578,46 @@ LC_FN LCColor shade(LC_CONST LCParams& P, LC_SRC src, LC_SRC mips, int px, int p
             // swirl: stretch tangentially
             float orad = (ax * rdx + ay * rdy) * rSquash;
             float otan = (ax * tdx + ay * tdy) * tStretch;
-            float ox = (orad * rdx + otan * tdx) * Rpx;
-            float oy = (orad * rdy + otan * tdy) * Rpx * P.squeeze;
+            float ux = orad * rdx + otan * tdx;
+            float uy = (orad * rdy + otan * tdy) * P.squeeze;
 
-            LCPre sp = fetchPre(src, mips, P, lod, xR + ox, yR + oy, xG + ox, yG + oy, xB + ox, yB + oy, SET_BOKEH, sameSpot);
+            // Coma: a ray through pupil point (pr, pt), radial and tangential, lands
+            // C·(3pr² + pt², 2·pr·pt) away from the chief ray. This is a gather, so the
+            // displacement is subtracted (it is even in the pupil point; defocus is odd).
+            float pr = ax * rdx + ay * rdy;
+            float pt = ax * tdx + ay * tdy;
+            float coR = comaC * (3.0f * pr * pr + pt * pt);
+            float coT = comaC * (2.0f * pr * pt);
+            float cox = coR * rdx + coT * tdx;
+            float coy = coR * rdy + coT * tdy;
+
+            // All channels at the shared defocus radius
+            LCPre sp = fetchPre(src, mips, P, lodG,
+                                xR + ux * Rpx - cox, yR + uy * Rpx - coy,
+                                xG + ux * Rpx - cox, yG + uy * Rpx - coy,
+                                xB + ux * Rpx - cox, yB + uy * Rpx - coy, SET_BOKEH, sameSpotG);
+            float sR = sp.r, sG = sp.g, sB = sp.b;
+            float swR = sp.w, swG = sp.w, swB = sp.w;
+            if (fringeOn)
+            {
+                float fxR = xR + ux * RpxR - cox, fyR = yR + uy * RpxR - coy;
+                float fxB = xB + ux * RpxB - cox, fyB = yB + uy * RpxB - coy;
+                if (splitRB)
+                {
+                    LCPre fr = fetchPre(src, mips, P, lodR, fxR, fyR, fxR, fyR, fxR, fyR, SET_BOKEH, true);
+                    LCPre fb = fetchPre(src, mips, P, lodB, fxB, fyB, fxB, fyB, fxB, fyB, SET_BOKEH, true);
+                    sR = fr.r; swR = fr.w;
+                    sB = fb.b; swB = fb.w;
+                }
+                else
+                {
+                    // the weight is read where the fringing channel lands
+                    float fxW = fringeR ? fxR : fxB, fyW = fringeR ? fyR : fyB;
+                    LCPre f = fetchPre(src, mips, P, lod, fxR, fyR, fxW, fyW, fxB, fyB, SET_BOKEH, sameSpot);
+                    if (fringeR) { sR = f.r; swR = f.w; }
+                    if (fringeB) { sB = f.b; swB = f.w; }
+                }
+            }
 
             float onionW = onionOn ? 1.0f + P.onion * 0.6f * LC_FCOS(wrap01(rn * (38.0f / LC_TWO_PI)) * LC_TWO_PI) : 1.0f;
             float base = ce * onionW;   // the highlight weight is already in sp
@@ -554,9 +630,9 @@ LC_FN LCColor shade(LC_CONST LCParams& P, LC_SRC src, LC_SRC mips, int px, int p
             float kG = sstepK(eG + edgeSoft, invEdge, rn) * rimG * base;
             float kB = sstepK(eB + edgeSoft, invEdge, rn) * rimB * base;
 
-            aR += sp.r * kR; wR += sp.w * kR;
-            aG += sp.g * kG; wG += sp.w * kG;
-            aB += sp.b * kB; wB += sp.w * kB;
+            aR += sR * kR; wR += swR * kR;
+            aG += sG * kG; wG += swG * kG;
+            aB += sB * kB; wB += swB * kB;
         }
         if (wR > 0.0f) outR = mixf(shR, aR / wR, blurMix);
         if (wG > 0.0f) outG = mixf(shG, aG / wG, blurMix);

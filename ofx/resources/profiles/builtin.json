@@ -27,7 +27,10 @@
     "glow": 0.2,
     "veil": 0.05,
     "squeeze": 1.0,
-    "tint": 0.05
+    "tint": 0.05,
+    "coma": 0.35,
+    "fringe": 0.3,
+    "fringe_hue": 0.0
    },
    "measured_from": "KMZ Helios-44 58mm 1:2"
   },
@@ -56,7 +59,10 @@
     "glow": 0.25,
     "veil": 0.05,
     "squeeze": 1.0,
-    "tint": 0.1
+    "tint": 0.1,
+    "coma": 0.6,
+    "fringe": 0.25,
+    "fringe_hue": 0.0
    },
    "tca": [
     {
@@ -114,7 +120,10 @@
     "glow": 0.3,
     "veil": 0.04,
     "squeeze": 1.0,
-    "tint": 0.05
+    "tint": 0.05,
+    "coma": 0.25,
+    "fringe": 0.35,
+    "fringe_hue": 0.0
    },
    "tca": [
     {
@@ -172,7 +181,10 @@
     "glow": 0.35,
     "veil": 0.08,
     "squeeze": 1.0,
-    "tint": 0.35
+    "tint": 0.35,
+    "coma": 0.4,
+    "fringe": 0.3,
+    "fringe_hue": 0.0
    },
    "measured_from": "Pentax Super-Takumar 50mm f/1.4"
   },
@@ -201,7 +213,10 @@
     "glow": 0.3,
     "veil": 0.04,
     "squeeze": 1.0,
-    "tint": 0.12
+    "tint": 0.12,
+    "coma": 0.35,
+    "fringe": 0.25,
+    "fringe_hue": 0.0
    },
    "tca": [
     {
@@ -259,7 +274,10 @@
     "glow": 0.15,
     "veil": 0.03,
     "squeeze": 1.0,
-    "tint": 0.0
+    "tint": 0.0,
+    "coma": 0.3,
+    "fringe": 0.2,
+    "fringe_hue": 0.0
    },
    "distortion": [
     {
@@ -329,7 +347,10 @@
     "glow": 0.0,
     "veil": 0.0,
     "squeeze": 1.0,
-    "tint": 0.0
+    "tint": 0.0,
+    "coma": 0.03,
+    "fringe": 0.03,
+    "fringe_hue": 0.0
    },
    "measured_from": "85mm F1.4 DG DN Art 020"
   },
@@ -358,7 +379,10 @@
     "glow": 0.4,
     "veil": 0.05,
     "squeeze": 1.0,
-    "tint": 0.03
+    "tint": 0.03,
+    "coma": 0.7,
+    "fringe": 0.45,
+    "fringe_hue": 0.0
    },
    "distortion": [
     {
@@ -428,7 +452,10 @@
     "glow": 0.2,
     "veil": 0.04,
     "squeeze": 2.0,
-    "tint": 0.0
+    "tint": 0.0,
+    "coma": 0.2,
+    "fringe": 0.3,
+    "fringe_hue": 0.0
    },
    "distortion": [
     {
@@ -498,7 +525,10 @@
     "glow": 0.0,
     "veil": 0.0,
     "squeeze": 1.0,
-    "tint": 0.0
+    "tint": 0.0,
+    "coma": 0.05,
+    "fringe": 0.05,
+    "fringe_hue": 0.0
    },
    "tca": [
     {
@@ -556,7 +586,10 @@
     "glow": 0.15,
     "veil": 0.06,
     "squeeze": 1.0,
-    "tint": 0.08
+    "tint": 0.08,
+    "coma": 0.5,
+    "fringe": 0.35,
+    "fringe_hue": 0.0
    },
    "distortion": [
     {

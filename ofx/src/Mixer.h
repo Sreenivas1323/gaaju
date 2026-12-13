@@ -28,6 +28,8 @@ struct FrameSettings
 
     Slot distortion, ca, vignetting, character;
     float glowScale = 1.0f;         // extra multiplier on glow and veiling glare (after overdrive)
+    float comaScale = 1.0f;         // the same for coma
+    float fringeScale = 1.0f;       // and for fringing
 
     float defocus = 0.0f;
     int focusMode = FOCUS_RADIAL;

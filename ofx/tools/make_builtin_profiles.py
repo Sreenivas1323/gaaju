@@ -43,6 +43,21 @@ PRESETS = [
      6, 0.5, 0, 0.5, 0.3, 0.8, 0.15, 0.0, 0.7, 0.3, 0.12, 0.05, 0.7, 0.15, 0.06, 1.0, 0.08),
 ]
 
+# Traits added in Gaaju: coma, fringing, fringing colour (-1 red, 0 purple, 1 blue)
+EXTRA = {
+    'Helios 44-2 58mm (character)': (0.35, 0.3, 0.0),
+    'Petzval 85mm (character)': (0.6, 0.25, 0.0),
+    'Trioplan 100mm Soap Bubble (character)': (0.25, 0.35, 0.0),
+    'Super Takumar 50mm f1.4 (character)': (0.4, 0.3, 0.0),
+    'Cooke Speed Panchro (character)': (0.35, 0.25, 0.0),
+    'Zeiss Super Speed (character)': (0.3, 0.2, 0.0),
+    'Modern Clean Prime (character)': (0.03, 0.03, 0.0),
+    'Noctilux 50mm f0.95 (character)': (0.7, 0.45, 0.0),
+    'Anamorphic 2x (character)': (0.2, 0.3, 0.0),
+    'Apodization STF (character)': (0.05, 0.05, 0.0),
+    'Vintage Wide 24mm (character)': (0.5, 0.35, 0.0),
+}
+
 
 def fit_distortion(k1, k2):
     """DCTL inverse map rho_u = rho_d (1 + k1 rho_d^2 + k2 rho_d^4) -> forward Hugin poly."""
@@ -88,6 +103,7 @@ def main():
                 'blades': blades, 'curve': curve, 'rotation': rot, 'cat_eye': cat, 'swirl': swirl,
                 'field_curvature': field, 'rim': rim, 'onion': onion, 'bokeh_fringe': loca,
                 'glow': glow, 'veil': veil, 'squeeze': squeeze, 'tint': tint,
+                'coma': EXTRA[name][0], 'fringe': EXTRA[name][1], 'fringe_hue': EXTRA[name][2],
             },
         }
         if measured:

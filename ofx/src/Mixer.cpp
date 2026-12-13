@@ -270,6 +270,7 @@ LCParams buildParams(const FrameSettings& s)
     }
 
     // Character
+    float comaAmt = 0.0f, fringeAmt = 0.0f, fringeHue = 0.0f;
     {
         const Slot& sl = s.character;
         Character ideal;
@@ -297,6 +298,12 @@ LCParams buildParams(const FrameSettings& s)
         float gx = std::max(0.0f, s.glowScale);
         P.glow = driveValue(0.0f, P.glow, gx, 1.0f, u);
         P.veil = driveValue(0.0f, P.veil, gx, 0.5f, u);
+
+        comaAmt = driveValue(0.0f, D(A.coma, B.coma, 0.0f), x, 2.0f, u);
+        comaAmt = driveValue(0.0f, comaAmt, std::max(0.0f, s.comaScale), 2.0f, u);
+        fringeAmt = driveValue(0.0f, D(A.fringe, B.fringe, 0.0f), x, 2.0f, u);
+        fringeAmt = std::max(0.0f, driveValue(0.0f, fringeAmt, std::max(0.0f, s.fringeScale), 2.0f, u));
+        fringeHue = std::max(-1.0f, std::min(1.0f, A.fringeHue * (1.0f - m) + B.fringeHue * m));
     }
 
     // Aperture. Defocus is the blur wide open; the circle of confusion shrinks as 1/N when
@@ -313,6 +320,14 @@ LCParams buildParams(const FrameSettings& s)
     P.glow *= 0.35f + 0.65f * open;
     P.veil *= 0.5f + 0.5f * open;
     if (P.blades >= 3.0f) P.curve *= 0.4f + 0.6f * open;
+
+    // Coma grows with the square of the aperture radius, axial colour with the aperture itself.
+    // Coma 1.0 gives a comet about 1.8% of the frame height long at the corner (≈39 px at UHD);
+    // fringing 1.0 spreads red and blue 0.25% of the frame height (≈5 px at UHD) there.
+    P.comaPx = comaAmt * 0.006f * H * blurScale * blurScale;
+    const float fringePx = fringeAmt * 0.0025f * H * blurScale;
+    P.fringeRPx = fringePx * std::min(1.0f, 1.0f - fringeHue);
+    P.fringeBPx = fringePx * std::min(1.0f, 1.0f + fringeHue);
 
     // Defocus
     P.defocusPx = s.defocus * 0.005f * H * blurScale;
@@ -341,13 +356,17 @@ LCParams buildParams(const FrameSettings& s)
         P.edgeBlurPx = 0.0f;
         P.glow = 0.0f;
         P.veil = 0.0f;
+        P.comaPx = 0.0f;
+        P.fringeRPx = 0.0f;
+        P.fringeBPx = 0.0f;
     }
 
     // Prefiltered sampling: only worth building the pyramid when something blurs
     P.hlCap = kHighlightCap;
     P.mipBias = kMipBias;
     P.glowMipBias = kGlowMipBias;
-    bool blurs = P.defocusPx > 0.0f || P.focusFloorPx > 0.0f || (P.edgeBlurPx > 0.0f && P.field != 0.0f) || P.glow > 0.0f || P.veil > 0.0f;
+    bool blurs = P.defocusPx > 0.0f || P.focusFloorPx > 0.0f || (P.edgeBlurPx > 0.0f && P.field != 0.0f) || P.glow > 0.0f || P.veil > 0.0f ||
+                 P.comaPx != 0.0f || P.fringeRPx > 0.0f || P.fringeBPx > 0.0f;
     planMips(P, blurs ? LC_MAX_MIPS : 0);
     return P;
 }

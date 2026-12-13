@@ -11,6 +11,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -227,8 +228,14 @@ int main(int argc, char** argv)
             lc::LCParams fast = lc::buildParams(s4);
             s4.quality = lc::QUALITY_GEOMETRY;
             lc::LCParams geo = lc::buildParams(s4);
-            double tOld = timeIt(old), tFull = timeIt(full), tFast = timeIt(fast), tGeo = timeIt(geo);
-            printf("    defocus %.0f:  v0.3 %.1f ms   Full %.1f ms   Fast %.1f ms   Geometry Only %.1f ms\n", defocus, tOld, tFull, tFast, tGeo);
+            // The same frame with coma and fringing switched off, to show what they cost
+            s4.quality = lc::QUALITY_FULL;
+            s4.comaScale = 0.0f; s4.fringeScale = 0.0f;
+            lc::LCParams plain = lc::buildParams(s4);
+            s4.comaScale = 1.0f; s4.fringeScale = 1.0f;
+            double tOld = timeIt(old), tFull = timeIt(full), tPlain = timeIt(plain), tFast = timeIt(fast), tGeo = timeIt(geo);
+            printf("    defocus %.0f:  v0.3 %.1f ms   Full %.1f ms (%.1f ms without coma and fringing)   Fast %.1f ms   Geometry Only %.1f ms\n",
+                   defocus, tOld, tFull, tPlain, tFast, tGeo);
         }
     }
 
@@ -383,6 +390,153 @@ int main(int argc, char** argv)
             CHECK(rcG == 0 && worst < 0.02, "glow, %s: same light at three pixel offsets, halos within %.2f%%",
                   enc == lc::ENC_GAMMA24 ? "Gamma 2.4" : "DaVinci Intermediate", worst * 100);
         }
+    }
+
+    // Coma and fringing on a lens that has nothing else, in linear light with plain averaging
+    // (Highlight Boost 0), so each is a convolution whose result the optics formulas predict.
+    auto traitLens = [](float coma, float fringe, float hue) {
+        auto lens = std::make_shared<lc::Profile>();
+        lens->id = "test:trait"; lens->name = "trait test"; lens->maxAperture = 2.0f;
+        lens->hasCharacter = true;
+        lens->character.coma = coma;
+        lens->character.fringe = fringe;
+        lens->character.fringeHue = hue;
+        return lens;
+    };
+    auto traitSettings = [&](const lc::ProfilePtr& lens) {
+        lc::FrameSettings f;
+        f.width = W; f.height = H; f.rowStride = W * 4;
+        f.encoding = lc::ENC_LINEAR;
+        f.aperture = 2.0f; f.maxAperture = 2.0f;
+        f.character.a = lens;
+        f.defocus = 0.0f; f.focusMode = lc::FOCUS_UNIFORM;
+        f.hlBoost = 0.0f;
+        f.samples = 512;
+        return f;
+    };
+
+    printf("Coma\n");
+    {
+        // One light at the centre, one 80% of the way to the top-right corner
+        const int cxL = W / 2, cyL = H / 2;
+        const int ox = cxL + (int)(0.8f * W / 2), oy = cyL + (int)(0.8f * H / 2);
+        std::vector<float> scene((size_t)W * H * 4, 0.0f);
+        for (size_t i = 0; i < (size_t)W * H; i++) scene[i * 4 + 3] = 1.0f;
+        for (int n = 0; n < 2; n++)
+            for (int dy = -1; dy <= 1; dy++)
+                for (int dx = -1; dx <= 1; dx++)
+                {
+                    float* q = &scene[((size_t)((n ? oy : cyL) + dy) * W + (n ? ox : cxL) + dx) * 4];
+                    q[0] = q[1] = q[2] = 1.0f;
+                }
+
+        // Radial and tangential centroid of the green channel in a window around the off-axis light
+        struct Blob { double sum, radial, tangential; };
+        auto measure = [&](const std::vector<float>& img) {
+            double hd = 0.5 * std::sqrt((double)W * W + (double)H * H);
+            double rx = (ox - 0.5 * W) , ry = (oy - 0.5 * H);
+            double rl = std::sqrt(rx * rx + ry * ry); rx /= rl; ry /= rl;
+            (void)hd;
+            double sum = 0, mx = 0, my = 0;
+            for (int y = oy - 30; y <= oy + 30; y++)
+                for (int x = ox - 30; x <= ox + 30; x++)
+                {
+                    if (x < 0 || y < 0 || x >= W || y >= H) continue;
+                    double v = img[((size_t)y * W + x) * 4 + 1];
+                    sum += v; mx += v * (x - ox); my += v * (y - oy);
+                }
+            Blob b; b.sum = sum; b.radial = (mx * rx + my * ry) / sum; b.tangential = (-mx * ry + my * rx) / sum;
+            return b;
+        };
+
+        lc::FrameSettings c = traitSettings(traitLens(1.0f, 0.0f, 0.0f));
+        lc::LCParams Pc = lc::buildParams(c);
+        std::vector<float> out = renderCPU(Pc, scene);
+        Blob in = measure(scene), b = measure(out);
+        lc::LCParams dense = Pc; dense.adaptiveSamples = 0;   // all 512 samples
+        Blob d = measure(renderCPU(dense, scene));
+        // Field height of the light, measured from the optical centre the kernel uses
+        double rr = std::hypot(ox - Pc.cx, oy - Pc.cy) * Pc.pxToRho;
+        double C = Pc.comaPx * rr;   // mean displacement over an evenly lit pupil is C (2·E[ρ²] = 1)
+        CHECK(Pc.comaPx > 0.0f && std::fabs(d.radial - in.radial - C) < 0.04 * C,
+              "off-axis light moves outward by the coma coefficient (%.2f px, predicted %.2f px)", d.radial - in.radial, C);
+        CHECK(std::fabs(b.radial - d.radial) < 0.04 * C, "the adaptive sample count lands within 4%% of that (%.2f px)", b.radial - in.radial);
+        CHECK(std::fabs(b.tangential - in.tangential) < 0.1, "and not sideways (%.3f px)", b.tangential - in.tangential);
+        CHECK(std::fabs(b.sum / in.sum - 1.0) < 0.03, "light is conserved (%.1f%% of the source)", 100.0 * b.sum / in.sum);
+        double centreDiff = 0;
+        for (int y = cyL - 6; y <= cyL + 6; y++)
+            for (int x = cxL - 6; x <= cxL + 6; x++)
+                centreDiff = std::max(centreDiff, (double)std::fabs(out[((size_t)y * W + x) * 4 + 1] - scene[((size_t)y * W + x) * 4 + 1]));
+        CHECK(centreDiff < 0.02, "the light on the optical axis is untouched (max change %.4f)", centreDiff);
+
+        c.character.a = traitLens(-1.0f, 0.0f, 0.0f);
+        Blob neg = measure(renderCPU(lc::buildParams(c), scene));
+        CHECK(neg.radial - in.radial < -0.9 * C, "negative coma points the comet inward (%.2f px)", neg.radial - in.radial);
+
+        c.character.a = traitLens(1.0f, 0.0f, 0.0f);
+        c.aperture = 4.0f;
+        lc::LCParams f4 = lc::buildParams(c);
+        CHECK(std::fabs(f4.comaPx / Pc.comaPx - 0.25f) < 1e-3f, "f/4 on an f/2 lens quarters the coma (%.2f px -> %.2f px)", Pc.comaPx, f4.comaPx);
+        c.aperture = 2.0f;
+        c.comaScale = 0.0f;
+        CHECK(lc::buildParams(c).comaPx == 0.0f, "the Coma slider at 0 turns it off");
+
+        std::vector<float> g(scene.size());
+        int rcC = runGpu(Pc, scene.data(), g.data());
+        double worst = 0;
+        for (size_t i = 0; i < out.size(); i++) worst = std::max(worst, (double)std::fabs(out[i] - g[i]));
+        if (kGpu) CHECK(rcC == 0 && worst < 2e-3, "CPU vs %s on the coma render: max |diff| %.2e", kGpu, worst);
+        writePPM(outDir + "/coma_lights.ppm", out, W, H);
+    }
+
+    printf("Fringing\n");
+    {
+        // A bright square on a dark field, away from the centre
+        const int sx = W / 2 + 180, sy = H / 2 + 60, half = 20;
+        std::vector<float> scene((size_t)W * H * 4);
+        for (size_t i = 0; i < (size_t)W * H; i++) { scene[i*4+0] = scene[i*4+1] = scene[i*4+2] = 0.02f; scene[i*4+3] = 1.0f; }
+        for (int y = sy - half; y < sy + half; y++)
+            for (int x = sx - half; x < sx + half; x++)
+            {
+                float* q = &scene[((size_t)y * W + x) * 4];
+                q[0] = q[1] = q[2] = 4.0f;
+            }
+        auto px = [&](const std::vector<float>& img, int x, int y, int ch) { return (double)img[((size_t)y * W + x) * 4 + ch]; };
+        auto total = [&](const std::vector<float>& img, int ch) {
+            double t = 0;
+            for (int y = sy - 60; y < sy + 60; y++) for (int x = sx - 60; x < sx + 60; x++) t += px(img, x, y, ch);
+            return t;
+        };
+
+        lc::FrameSettings f = traitSettings(traitLens(0.0f, 1.0f, 0.0f));
+        f.unbounded = true;      // this test frame is a quarter of UHD, so push the halo to a few pixels
+        f.fringeScale = 6.0f;
+        lc::LCParams Pf = lc::buildParams(f);
+        std::vector<float> out = renderCPU(Pf, scene);
+        double gMax = 0;
+        for (size_t i = 0; i < (size_t)W * H; i++) gMax = std::max(gMax, (double)std::fabs(out[i * 4 + 1] - scene[i * 4 + 1]));
+        CHECK(Pf.fringeRPx > 1.0f && Pf.fringeBPx > 1.0f && gMax < 1e-3, "green stays sharp (max change %.1e; red and blue spread %.1f px)", gMax, Pf.fringeRPx);
+        // Two pixels outside the right-hand edge of the square, and two inside it
+        int xo = sx + half + 1, xi = sx + half - 3;
+        CHECK(px(out, xo, sy, 0) > 5.0 * px(out, xo, sy, 1) && px(out, xo, sy, 2) > 5.0 * px(out, xo, sy, 1),
+              "a purple halo outside the bright edge (R %.2f G %.2f B %.2f)", px(out, xo, sy, 0), px(out, xo, sy, 1), px(out, xo, sy, 2));
+        CHECK(px(out, xi, sy, 0) < px(out, xi, sy, 1) && px(out, xi, sy, 2) < px(out, xi, sy, 1),
+              "the light it spreads comes from just inside the edge (R %.2f G %.2f B %.2f)", px(out, xi, sy, 0), px(out, xi, sy, 1), px(out, xi, sy, 2));
+        CHECK(std::fabs(total(out, 0) / total(scene, 0) - 1.0) < 0.02 && std::fabs(total(out, 2) / total(scene, 2) - 1.0) < 0.02,
+              "red and blue light is conserved (%.1f%%, %.1f%%)", 100.0 * total(out, 0) / total(scene, 0), 100.0 * total(out, 2) / total(scene, 2));
+
+        f.character.a = traitLens(0.0f, 1.0f, 1.0f);
+        lc::LCParams Pb = lc::buildParams(f);
+        std::vector<float> blue = renderCPU(Pb, scene);
+        CHECK(Pb.fringeRPx == 0.0f && std::fabs(px(blue, xo, sy, 0) - px(scene, xo, sy, 0)) < 1e-3 && px(blue, xo, sy, 2) > 5.0 * px(blue, xo, sy, 1),
+              "Fringing Colour 1 spreads blue only (R %.2f G %.2f B %.2f)", px(blue, xo, sy, 0), px(blue, xo, sy, 1), px(blue, xo, sy, 2));
+
+        std::vector<float> g(scene.size());
+        int rcF = runGpu(Pf, scene.data(), g.data());
+        double worst = 0;
+        for (size_t i = 0; i < out.size(); i++) worst = std::max(worst, (double)std::fabs(out[i] - g[i]));
+        if (kGpu) CHECK(rcF == 0 && worst < 5e-3, "CPU vs %s on the fringing render: max |diff| %.2e", kGpu, worst);
+        writePPM(outDir + "/fringe_square.ppm", out, W, H);
     }
 
     printf("Lens browser\n");

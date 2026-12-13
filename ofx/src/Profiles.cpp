@@ -132,6 +132,9 @@ void Library::loadFile(const std::string& path, std::vector<std::shared_ptr<Prof
             ch.veil = c.value("veil", 0.0f);
             ch.squeeze = c.value("squeeze", 1.0f);
             ch.tint = c.value("tint", 0.0f);
+            ch.coma = c.value("coma", 0.0f);
+            ch.fringe = c.value("fringe", 0.0f);
+            ch.fringeHue = c.value("fringe_hue", 0.0f);
             p->hasCharacter = true;
         }
         into.push_back(p);
@@ -259,7 +262,8 @@ bool Library::saveUserProfile(const Profile& p, std::string& outPath, std::strin
     const Character& c = p.character;
     j["character"] = {{"blades", c.blades}, {"curve", c.curve}, {"rotation", c.rotation}, {"cat_eye", c.catEye},
                       {"swirl", c.swirl}, {"field_curvature", c.field}, {"rim", c.rim}, {"onion", c.onion},
-                      {"bokeh_fringe", c.loca}, {"glow", c.glow}, {"veil", c.veil}, {"squeeze", c.squeeze}, {"tint", c.tint}};
+                      {"bokeh_fringe", c.loca}, {"glow", c.glow}, {"veil", c.veil}, {"squeeze", c.squeeze}, {"tint", c.tint},
+                      {"coma", c.coma}, {"fringe", c.fringe}, {"fringe_hue", c.fringeHue}};
 
     std::string dir = userDir();
     platform::makeDirs(dir);

@@ -17,6 +17,9 @@ struct Character
 {
     float blades = 0, curve = 1, rotation = 0, catEye = 0, swirl = 0, field = 0;
     float rim = 0, onion = 0, loca = 0, glow = 0, veil = 0, squeeze = 1, tint = 0;
+    float coma = 0;        // comet-shaped smear toward the corners; negative points the tail inward
+    float fringe = 0;      // coloured halo on bright edges (axial colour), even in focus
+    float fringeHue = 0;   // -1 red, 0 purple (red and blue), 1 blue
 };
 
 struct Calibration
