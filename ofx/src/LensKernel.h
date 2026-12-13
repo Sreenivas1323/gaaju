@@ -65,7 +65,7 @@ using std::exp2; using std::round;
 enum { ENC_LINEAR = 0, ENC_DAVINCI_INTERMEDIATE = 1, ENC_GAMMA24 = 2, ENC_SRGB = 3, ENC_ACESCCT = 4, ENC_ACESCC = 5,
        ENC_LOGC3 = 6, ENC_LOGC4 = 7, ENC_SLOG3 = 8, ENC_VLOG = 9, ENC_CLOG2 = 10, ENC_CLOG3 = 11, ENC_BMDFILM5 = 12,
        ENC_LOG3G10 = 13, ENC_FLOG = 14, ENC_FLOG2 = 15, ENC_APPLELOG = 16, ENC_DLOG = 17, ENC_COUNT = 18 };
-enum { FOCUS_UNIFORM = 0, FOCUS_RADIAL = 1, FOCUS_ALPHA = 2, FOCUS_ALPHA_INV = 3 };
+enum { FOCUS_UNIFORM = 0, FOCUS_RADIAL = 1, FOCUS_ALPHA = 2, FOCUS_ALPHA_INV = 3, FOCUS_DEPTH = 4 };
 
 #define LC_MAX_MIPS 10
 
@@ -112,6 +112,13 @@ struct LCParams
     float edgeBlurPx;                  // field-curvature blur at the corner per unit of `field`, independent of defocus
     int   focusMode;
     float focusRadius, focusFalloff;
+    // Depth map focus (FOCUS_DEPTH): the red channel of a second image, laid out like the
+    // source. depthOn 0 means none is bound, and the whole frame defocuses instead.
+    int   depthOn;
+    int   depthStride;                 // row stride of the depth image, in floats
+    float depthFocus;                  // depth value that is in focus
+    float depthRange;                  // depths this far either side of it stay sharp
+    float depthFalloff;                // and blur reaches full strength this much further out
     float hlBoost, hlThresh;
     int   samples;                     // maximum bokeh samples; fewer are used for small blur radii
     int   adaptiveSamples;             // 1: scale sample count with blur area
@@ -538,8 +545,23 @@ LC_FN float polyInverse(LC_CONST float* a, float t)
     return u;
 }
 
+// ---- depth map -------------------------------------------------------------------------------
+// How defocused a depth value is: 0 inside the depth of field, 1 beyond the falloff
+LC_FN float depthDefocus(LC_CONST LCParams& P, float d)
+{
+    return sstep(P.depthRange, P.depthRange + P.depthFalloff, fabs(d - P.depthFocus));
+}
+
+LC_FN float fetchDepth(LC_SRC dep, LC_CONST LCParams& P, float x, float y)
+{
+    int ix = (int)fmin(fmax(round(x), 0.0f), (float)(P.width - 1));
+    int iy = (int)fmin(fmax(round(y), 0.0f), (float)(P.height - 1));
+    return dep[iy * P.depthStride + ix * 4];
+}
+
 // ---- the whole lens, one output pixel -----------------------------------------------------
-LC_FN LCColor shade(LC_CONST LCParams& P, LC_SRC src, LC_SRC mips, int px, int py)
+// `dep` is only read when P.depthOn is set; pass any valid pointer otherwise.
+LC_FN LCColor shade(LC_CONST LCParams& P, LC_SRC src, LC_SRC mips, LC_SRC dep, int px, int py)
 {
     float H = (float)P.height;
 
@@ -577,16 +599,22 @@ LC_FN LCColor shade(LC_CONST LCParams& P, LC_SRC src, LC_SRC mips, int px, int p
     float alpha = src[py * P.rowStride + px * 4 + 3];
 
     // Defocus amount
+    // The depth map is read where this pixel's light comes from in the source, so it follows
+    // the image through distortion.
+    bool byDepth = P.focusMode == FOCUS_DEPTH && P.depthOn != 0;
+    bool wholeFrame = P.focusMode == FOCUS_UNIFORM || (P.focusMode == FOCUS_DEPTH && !byDepth);
     float m;
-    if (P.focusMode == FOCUS_UNIFORM)     m = 1.0f;
+    if (byDepth)                          m = depthDefocus(P, fetchDepth(dep, P, xG, yG));
+    else if (wholeFrame)                  m = 1.0f;
     else if (P.focusMode == FOCUS_RADIAL) m = sstep(P.focusRadius, P.focusRadius + P.focusFalloff, r);
     else if (P.focusMode == FOCUS_ALPHA)  m = sat(alpha);
     else                                  m = 1.0f - sat(alpha);
-    float mField = P.field * r2 * (P.focusMode == FOCUS_UNIFORM ? 1.0f : 0.5f);
+    float mField = P.field * r2 * (wholeFrame ? 1.0f : 0.5f);
+    float fieldPx = P.defocusPx * mField + P.edgeBlurPx * P.field * r2;
     // The sharp area takes focusFloorPx (a slight overall softness), rising to defocusPx where
     // m reaches 1. Vintage lenses go soft toward the corners even when the subject is in focus,
     // so field curvature adds its own blur (and with it cat-eye and swirl) at any defocus.
-    float Rpx = mixf(P.focusFloorPx, P.defocusPx, m) + P.defocusPx * mField + P.edgeBlurPx * P.field * r2;
+    float Rpx = mixf(P.focusFloorPx, P.defocusPx, m) + fieldPx;
 
     // Sharp path
     float shR = fetchB(src, P, xR, yR, 0);
@@ -707,6 +735,17 @@ LC_FN LCColor shade(LC_CONST LCParams& P, LC_SRC src, LC_SRC mips, int px, int p
             float cox = coR * rdx + coT * tdx;
             float coy = coR * rdy + coT * tdy;
 
+            // With a depth map, a sample only reaches this pixel if its own blur disc is wide
+            // enough to cover the distance, so sharp areas do not leak into blurred ones.
+            float depthW = 1.0f;
+            if (byDepth)
+            {
+                float ms = depthDefocus(P, fetchDepth(dep, P, xG + ux * Rpx - cox, yG + uy * Rpx - coy));
+                float Rs = mixf(P.focusFloorPx, P.defocusPx, ms) + fieldPx;
+                depthW = sat(Rs - rn * Rpx + 1.0f);
+                if (depthW <= 0.0f) continue;
+            }
+
             // All channels at the shared defocus radius
             LCPre sp = fetchPre(src, mips, P, lodG,
                                 xR + ux * Rpx - cox, yR + uy * Rpx - coy,
@@ -736,7 +775,7 @@ LC_FN LCColor shade(LC_CONST LCParams& P, LC_SRC src, LC_SRC mips, int px, int p
             }
 
             float onionW = onionOn ? 1.0f + P.onion * 0.6f * LC_FCOS(wrap01(rn * (38.0f / LC_TWO_PI)) * LC_TWO_PI) : 1.0f;
-            float base = ce * onionW;   // the highlight weight is already in sp
+            float base = ce * onionW * depthW;   // the highlight weight is already in sp
 
             float pR = sat(rn / eR), pG = sat(rn / eG), pB = sat(rn / eB);
             float rimR = rim >= 0.0f ? 1.0f + rim * 4.0f * pR * pR * pR * pR : 1.0f + rim * pR * pR;

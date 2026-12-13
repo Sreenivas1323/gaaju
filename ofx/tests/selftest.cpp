@@ -24,6 +24,7 @@
 
 #if defined(__APPLE__)
 int GaajuRunMetalTest(const lc::LCParams& p_Params, const float* p_In, float* p_Out, double* p_GpuMs);
+int GaajuRunMetalTestDepth(const lc::LCParams& p_Params, const float* p_In, const float* p_Depth, float* p_Out, double* p_GpuMs);
 static const char* const kGpu = "Metal";
 #elif defined(LC_HAVE_CUDA)
 int GaajuRunCudaTest(const lc::LCParams& p_Params, const float* p_In, float* p_Out, double* p_GpuMs);
@@ -32,7 +33,7 @@ static const char* const kGpu = "CUDA";
 static const char* const kGpu = nullptr;   // CPU-only build
 #endif
 
-static std::vector<float> renderCPU(const lc::LCParams& p_Params, const std::vector<float>& src);
+static std::vector<float> renderCPU(const lc::LCParams& p_Params, const std::vector<float>& src, const float* p_Depth = nullptr);
 
 // Renders on the GPU. Returns 0 on success. In a CPU-only build, renders on the CPU instead and
 // returns 0, so the checks below still run (the CPU-vs-GPU comparison is skipped).
@@ -100,17 +101,19 @@ static void writePPM(const std::string& path, const std::vector<float>& img, int
     fclose(f);
 }
 
-static std::vector<float> renderCPU(const lc::LCParams& p_Params, const std::vector<float>& src)
+static std::vector<float> renderCPU(const lc::LCParams& p_Params, const std::vector<float>& src, const float* p_Depth)
 {
     lc::LCParams P = p_Params;
     P.decodeOnFetch = 1;
+    if (!p_Depth) P.depthOn = 0;
+    const float* dep = p_Depth ? p_Depth : src.data();
     std::vector<float> out(src.size());
     std::vector<float> mips((size_t)P.mipFloats + 4);
     lc::buildMips(P, src.data(), mips.data());
     for (int y = 0; y < P.height; y++)
         for (int x = 0; x < P.width; x++)
         {
-            lc::LCColor c = lc::shade(P, src.data(), mips.data(), x, y);
+            lc::LCColor c = lc::shade(P, src.data(), mips.data(), dep, x, y);
             float* d = &out[((size_t)y * P.width + x) * 4];
             d[0] = c.r; d[1] = c.g; d[2] = c.b; d[3] = c.a;
         }
@@ -390,6 +393,72 @@ int main(int argc, char** argv)
             CHECK(rcG == 0 && worst < 0.02, "glow, %s: same light at three pixel offsets, halos within %.2f%%",
                   enc == lc::ENC_GAMMA24 ? "Gamma 2.4" : "DaVinci Intermediate", worst * 100);
         }
+    }
+
+    // A depth map with a near half (left) and a far half (right), focused on the near half
+    printf("Depth map focus\n");
+    {
+        std::vector<float> scene = makeChart(W, H);
+        // a bright bar on the sharp side, hard against the depth edge
+        for (int y = 0; y < H; y++)
+            for (int x = W / 2 - 4; x < W / 2; x++)
+            {
+                float* q = &scene[((size_t)y * W + x) * 4];
+                q[0] = q[1] = q[2] = 3.0f;
+            }
+        std::vector<float> depthMap((size_t)W * H * 4);
+        for (int y = 0; y < H; y++)
+            for (int x = 0; x < W; x++)
+            {
+                float* q = &depthMap[((size_t)y * W + x) * 4];
+                q[0] = q[1] = q[2] = x < W / 2 ? 0.2f : 0.8f; q[3] = 1.0f;
+            }
+        lc::FrameSettings d;
+        d.width = W; d.height = H; d.rowStride = W * 4;
+        d.encoding = lc::ENC_LINEAR;
+        d.focusMode = lc::FOCUS_DEPTH;
+        d.depthFocus = 0.2f; d.depthRange = 0.05f; d.depthFalloff = 0.1f;
+        d.defocus = 6.0f;
+        d.hlBoost = 0.0f;
+        d.samples = 256;
+        lc::LCParams off = lc::buildParams(d);
+        CHECK(off.depthOn == 0, "with nothing connected, From Depth Map falls back to the whole frame");
+        d.depthAvailable = true;
+        lc::LCParams Pd = lc::buildParams(d);
+        std::vector<float> out = renderCPU(Pd, scene, depthMap.data());
+
+        auto region = [&](int x0, int x1) {
+            double sum = 0; size_t n = 0;
+            for (int y = 40; y < H - 40; y++)
+                for (int x = x0; x < x1; x++, n++) sum += std::fabs(out[((size_t)y * W + x) * 4 + 1] - scene[((size_t)y * W + x) * 4 + 1]);
+            return sum / n;
+        };
+        double nearSide = region(40, W / 2 - 40), farSide = region(W / 2 + 40, W - 40);
+        CHECK(Pd.depthOn == 1 && nearSide < 1e-6 && farSide > 1e-3, "the depth in focus stays sharp (change %.1e) and the other blurs (%.1e)", nearSide, farSide);
+
+        // The blurred side, a few pixels across the edge: the sharp bar must not smear into it
+        double leak = 0, plain = 0;
+        std::vector<float> whole;
+        {
+            lc::FrameSettings u = d; u.focusMode = lc::FOCUS_UNIFORM;
+            whole = renderCPU(lc::buildParams(u), scene);
+        }
+        for (int y = 40; y < H - 40; y++)
+        {
+            leak += out[((size_t)y * W + W / 2 + 6) * 4 + 1];
+            plain += whole[((size_t)y * W + W / 2 + 6) * 4 + 1];
+        }
+        leak /= (H - 80); plain /= (H - 80);
+        CHECK(leak < 0.5 * plain, "the sharp side does not leak into the blur (%.3f beside the bar, against %.3f when the whole frame blurs)", leak, plain);
+
+#if defined(__APPLE__)
+        std::vector<float> g(scene.size());
+        int rcD = GaajuRunMetalTestDepth(Pd, scene.data(), depthMap.data(), g.data(), nullptr);
+        double worst = 0; size_t visible = 0;
+        for (size_t i = 0; i < out.size(); i++) { double e = std::fabs(out[i] - g[i]); worst = std::max(worst, e); if (e > 0.01) visible++; }
+        CHECK(rcD == 0 && (double)visible / out.size() < 1e-4, "CPU vs Metal with the depth map: max |diff| %.2e, %zu values differ by > 0.01", worst, visible);
+#endif
+        writePPM(outDir + "/depth_focus.ppm", out, W, H);
     }
 
     // Camera log curves against values computed from each maker's published formula in double

@@ -43,7 +43,7 @@ static const char* kSlotNames[4] = {"Distortion", "Chromatic Aberration", "Vigne
 static std::string P(const char* slot, const char* name) { return std::string(slot) + name; }
 
 #ifdef __APPLE__
-extern void RunMetalKernel(void* p_CmdQ, const lc::LCParams& p_Params, const float* p_Input, float* p_Output);
+extern void RunMetalKernel(void* p_CmdQ, const lc::LCParams& p_Params, const float* p_Input, float* p_Output, const float* p_Depth);
 #endif
 #ifdef LC_HAVE_CUDA   // set by the CMake build when the CUDA toolkit is found
 extern int RunCudaKernel(void* p_Stream, const lc::LCParams& p_Params, const float* p_Input, float* p_Output);
@@ -56,9 +56,10 @@ static void logLine(const char* p_Text);
 class LensProcessor : public ImageProcessor
 {
 public:
-    explicit LensProcessor(ImageEffect& p_Instance) : ImageProcessor(p_Instance), m_Src(nullptr) {}
+    explicit LensProcessor(ImageEffect& p_Instance) : ImageProcessor(p_Instance), m_Src(nullptr), m_Depth(nullptr) {}
 
     void setSrcImg(Image* p_Src) { m_Src = p_Src; }
+    void setDepthImg(Image* p_Depth) { m_Depth = p_Depth; }   // null when there is no depth map
     void setParams(const lc::LCParams& p_Params) { m_Params = p_Params; }
 
     virtual void processImagesMetal()
@@ -67,7 +68,8 @@ public:
         lc::LCParams params = m_Params;
         params.rowStride = params.width * 4;   // GPU buffers are tightly packed
         RunMetalKernel(_pMetalCmdQ, params, static_cast<const float*>(m_Src->getPixelData()),
-                       static_cast<float*>(_dstImg->getPixelData()));
+                       static_cast<float*>(_dstImg->getPixelData()),
+                       m_Depth ? static_cast<const float*>(m_Depth->getPixelData()) : nullptr);
 #endif
     }
 
@@ -106,13 +108,15 @@ public:
         params.decodeOnFetch = 1;   // no linear pre-pass on the CPU path
         if (m_Mips.size() < (size_t)params.mipFloats) params.mipLevels = 0;
         const float* mips = m_Mips.data();
+        const float* dep = m_Depth ? static_cast<const float*>(m_Depth->getPixelAddress(b.x1, b.y1)) : src;
+        if (!m_Depth) params.depthOn = 0;
         for (int y = p_Window.y1; y < p_Window.y2; ++y)
         {
             if (_effect.abort()) break;
             float* dst = static_cast<float*>(_dstImg->getPixelAddress(p_Window.x1, y));
             for (int x = p_Window.x1; x < p_Window.x2; ++x, dst += 4)
             {
-                lc::LCColor c = lc::shade(params, src, mips, x - b.x1, y - b.y1);
+                lc::LCColor c = lc::shade(params, src, mips, dep, x - b.x1, y - b.y1);
                 dst[0] = c.r; dst[1] = c.g; dst[2] = c.b; dst[3] = c.a;
             }
         }
@@ -120,6 +124,7 @@ public:
 
 private:
     Image* m_Src;
+    Image* m_Depth;
     lc::LCParams m_Params;
     std::vector<float> m_Mips;
 };
@@ -147,6 +152,7 @@ private:
 
     Clip* m_DstClip;
     Clip* m_SrcClip;
+    Clip* m_DepthClip;
 
     StringParam* m_LensId; StringParam* m_LensInfo;
     DoubleParam* m_Aperture;
@@ -160,6 +166,7 @@ private:
 
     DoubleParam* m_Defocus; ChoiceParam* m_FocusMode;
     DoubleParam* m_FocusRadius; DoubleParam* m_FocusFalloff; DoubleParam* m_FocusFloor;
+    DoubleParam* m_DepthFocus; DoubleParam* m_DepthRange; DoubleParam* m_DepthFalloff;
 
     SlotParams m_Slots[4];
 
@@ -180,6 +187,7 @@ GaajuPlugin::GaajuPlugin(OfxImageEffectHandle p_Handle)
 {
     m_DstClip = fetchClip(kOfxImageEffectOutputClipName);
     m_SrcClip = fetchClip(kOfxImageEffectSimpleSourceClipName);
+    m_DepthClip = fetchClip("Depth");
 
     m_LensId = fetchStringParam("lensId");
     m_LensInfo = fetchStringParam("lensInfo");
@@ -197,6 +205,9 @@ GaajuPlugin::GaajuPlugin(OfxImageEffectHandle p_Handle)
     m_FocusRadius = fetchDoubleParam("focusRadius");
     m_FocusFloor = fetchDoubleParam("focusFloor");
     m_FocusFalloff = fetchDoubleParam("focusFalloff");
+    m_DepthFocus = fetchDoubleParam("depthFocus");
+    m_DepthRange = fetchDoubleParam("depthRange");
+    m_DepthFalloff = fetchDoubleParam("depthFalloff");
 
     for (int i = 0; i < 4; i++)
     {
@@ -561,6 +572,26 @@ void GaajuPlugin::render(const RenderArguments& p_Args)
     s.focusRadius = (float)m_FocusRadius->getValueAtTime(t);
     s.focusFloor = (float)m_FocusFloor->getValueAtTime(t);
     s.focusFalloff = (float)m_FocusFalloff->getValueAtTime(t);
+    s.depthFocus = (float)m_DepthFocus->getValueAtTime(t);
+    s.depthRange = (float)m_DepthRange->getValueAtTime(t);
+    s.depthFalloff = (float)m_DepthFalloff->getValueAtTime(t);
+
+    // Depth map: the second input, used only when it is connected and lines up with the source.
+    // Otherwise From Depth Map blurs the whole frame.
+    std::unique_ptr<Image> depth;
+    if (s.focusMode == lc::FOCUS_DEPTH && m_DepthClip && m_DepthClip->isConnected())
+    {
+        depth.reset(m_DepthClip->fetchImage(t));
+        if (depth)
+        {
+            const OfxRectI& db = depth->getBounds();
+            bool fits = db.x1 == b.x1 && db.y1 == b.y1 && db.x2 == b.x2 && db.y2 == b.y2 &&
+                        depth->getPixelDepth() == eBitDepthFloat && depth->getPixelComponents() == ePixelComponentRGBA;
+            if (!fits) depth.reset();
+        }
+    }
+    s.depthAvailable = depth != nullptr;
+    s.depthStride = depth ? depth->getRowBytes() / (int)sizeof(float) : 0;
     s.hlBoost = (float)m_HlBoost->getValueAtTime(t);
     s.hlThresh = (float)m_HlThresh->getValueAtTime(t);
     s.samples = m_Samples->getValueAtTime(t);
@@ -568,6 +599,7 @@ void GaajuPlugin::render(const RenderArguments& p_Args)
     LensProcessor proc(*this);
     proc.setDstImg(dst.get());
     proc.setSrcImg(src.get());
+    proc.setDepthImg(depth.get());
     proc.setGPURenderArgs(p_Args);
     proc.setRenderWindow(p_Args.renderWindow);
     proc.setParams(lc::buildParams(s));
@@ -719,6 +751,14 @@ void GaajuFactory::describeInContext(ImageEffectDescriptor& p_Desc, ContextEnum)
     srcClip->setSupportsTiles(false);
     srcClip->setIsMask(false);
 
+    // Optional second input: a depth map (white and black are both fine; you pick which depth is sharp)
+    ClipDescriptor* depthClip = p_Desc.defineClip("Depth");
+    depthClip->addSupportedComponent(ePixelComponentRGBA);
+    depthClip->setTemporalClipAccess(false);
+    depthClip->setSupportsTiles(false);
+    depthClip->setOptional(true);
+    depthClip->setIsMask(false);
+
     ClipDescriptor* dstClip = p_Desc.defineClip(kOfxImageEffectOutputClipName);
     dstClip->addSupportedComponent(ePixelComponentRGBA);
     dstClip->setSupportsTiles(false);
@@ -776,16 +816,20 @@ void GaajuFactory::describeInContext(ImageEffectDescriptor& p_Desc, ContextEnum)
     {
         ChoiceParamDescriptor* c = p_Desc.defineChoiceParam("focusMode");
         c->setLabels("Focus Area", "Focus Area", "Focus Area");
-        c->setHint("Where the blur goes. Alpha modes read the clip's alpha: 1 = fully defocused.");
+        c->setHint("Where the blur goes. Alpha modes read the clip's alpha: 1 = fully defocused. From Depth Map reads a depth map connected to the second input and keeps one depth sharp; with nothing connected it blurs the whole frame.");
         c->appendOption("Whole Frame");
         c->appendOption("Sharp Centre");
         c->appendOption("From Alpha");
         c->appendOption("From Inverted Alpha");
+        c->appendOption("From Depth Map");
         c->setDefault(1);
         ui.place(c);
     }
     ui.dbl("focusRadius", "Sharp Area Size", "Size of the sharp centre (Sharp Centre mode)", 0.25, 0, 1.5, 0, 1.5);
     ui.dbl("focusFalloff", "Focus Falloff", "How gradually blur builds outside the sharp area", 0.5, 0.01, 2, 0.01, 2);
+    ui.dbl("depthFocus", "Depth In Focus", "From Depth Map: the depth map value that is sharp, 0 = black, 1 = white", 0.5, 0, 1, 0, 1);
+    ui.dbl("depthRange", "Depth Of Field", "From Depth Map: how far either side of that value stays sharp", 0.05, 0, 1, 0, 0.5);
+    ui.dbl("depthFalloff", "Depth Falloff", "From Depth Map: how much further out the blur reaches full strength", 0.2, 0.001, 1, 0.001, 1);
     ui.dbl("focusFloor", "Sharp Area Softness", "A slight defocus inside the sharp area (the in-focus part of the matte in the alpha modes), in the same units as Defocus; the blur rises from this to Defocus toward the edges. 0 keeps it fully sharp. Around 0.05–0.2 at UHD (twice that at HD) takes the digital edge off.", 0, 0, 40, 0, 1);
 
     // Mix & Match

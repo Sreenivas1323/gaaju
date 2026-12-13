@@ -60,7 +60,7 @@ __global__ void GaajuKernel(lc::LCParams P, const float* __restrict__ src, const
     const int x = blockIdx.x * blockDim.x + threadIdx.x;
     const int y = blockIdx.y * blockDim.y + threadIdx.y;
     if (x >= P.width || y >= P.height) return;
-    lc::LCColor c = lc::shade(P, src, mips, x, y);
+    lc::LCColor c = lc::shade(P, src, mips, src, x, y);   // no depth map on CUDA yet (depthOn is 0)
     const int i = (y * P.width + x) * 4;
     dst[i + 0] = c.r;
     dst[i + 1] = c.g;
@@ -170,6 +170,7 @@ int RunCudaKernel(void* p_Stream, const lc::LCParams& p_Params, const float* p_I
     cudaStream_t stream = static_cast<cudaStream_t>(p_Stream);
     lc::LCParams P = p_Params;
     P.rowStride = P.width * 4;
+    P.depthOn = 0;   // the depth image is not passed to this path yet: From Depth Map blurs the whole frame
 
     int device = 0;
     cudaGetDevice(&device);

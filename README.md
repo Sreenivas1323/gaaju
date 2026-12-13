@@ -20,18 +20,20 @@ What works today:
 - **Real aperture behaviour**: stopping down shrinks the blur, fades cat-eye and swirl, and shows the iris blades
 - **Coma**: bright points smear into comets toward the corners, strongest wide open
 - **Fringing**: a coloured halo on bright, high-contrast edges, even where the image is in focus
+- **Depth map focus**: connect a depth map to the second input and choose which depth stays sharp; sharp areas do not smear into blurred ones
 - **Camera inputs**: Linear, DaVinci Intermediate, Rec.709 Gamma 2.4, sRGB, ACEScct, ACEScc, ARRI LogC3 and LogC4, Sony S-Log3, Panasonic V-Log, Canon Log 2 and 3, Blackmagic Film Gen 5, RED Log3G10, Fujifilm F-Log and F-Log2, Apple Log and DJI D-Log
 - **Custom lenses**: build your own and save it to your library
 - **GPU accelerated** with Metal, plus Fast and Geometry Only modes for smooth playback
 
 What is being added, in this order:
 
-1. A depth map input, so blur follows real depth
-2. Faster full-quality playback
-3. Bloom, colour cast, a master blend and the remaining controls a full lens simulator needs
-4. Measured profiles for bokeh, coma, bloom and fringing, captured from real lenses
+1. Faster full-quality playback
+2. Bloom, colour cast, a master blend and the remaining controls a full lens simulator needs
+3. Measured profiles for bokeh, coma, bloom and fringing, captured from real lenses
 
-The Windows code (CUDA on NVIDIA GPUs) is inherited from the fork and has not been rebuilt or tested as Gaaju yet.
+The Windows code (CUDA on NVIDIA GPUs) is inherited from the fork and has not been rebuilt or tested as Gaaju yet. The depth map is not wired into that path.
+
+Everything above is checked by `make test` outside Resolve. It has not yet been run inside Resolve, so treat the controls and the second input as untested there.
 
 ## Build and install on macOS
 
@@ -56,7 +58,7 @@ To uninstall, open `/Library/OFX/Plugins` in Finder (⌘⇧G) and move `Gaaju.of
 4. Use **Focus** to set how much blur there is and where. Bokeh shape and swirl appear in the blurred areas and toward the corners. **Sharp Area Softness** adds a slight defocus to the sharp area too, for footage that looks too crisp.
 5. For playback, set **Quality** to *Fast* or *Geometry Only*. Set it back to *Full* before you deliver.
 
-The plugin has no depth information yet. Blur goes by position (sharp centre, soft edges) or by the clip's alpha channel.
+**Focus Area** decides where the blur goes: the whole frame, a sharp centre, the clip's alpha, or a depth map. For a depth map, connect it to the node's second input, choose *From Depth Map*, and set **Depth In Focus** to the grey level of the subject. At the border between depths the blur can pick up a little of the sharp side.
 
 ## Code
 

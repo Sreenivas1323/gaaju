@@ -336,6 +336,11 @@ LCParams buildParams(const FrameSettings& s)
     P.focusMode = s.focusMode;
     P.focusRadius = s.focusRadius;
     P.focusFalloff = s.focusFalloff;
+    P.depthOn = (s.focusMode == FOCUS_DEPTH && s.depthAvailable) ? 1 : 0;
+    P.depthStride = s.depthStride > 0 ? s.depthStride : s.width * 4;
+    P.depthFocus = s.depthFocus;
+    P.depthRange = std::max(0.0f, s.depthRange);
+    P.depthFalloff = std::max(1e-4f, s.depthFalloff);
     P.hlBoost = s.hlBoost;
     P.hlThresh = s.hlThresh;
     P.samples = std::max(8, std::min(512, s.samples));

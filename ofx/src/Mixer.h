@@ -35,6 +35,9 @@ struct FrameSettings
     int focusMode = FOCUS_RADIAL;
     float focusRadius = 0.25f, focusFalloff = 0.5f;
     float focusFloor = 0.0f;        // Sharp Area Softness: defocus inside the sharp area, same units as defocus
+    bool depthAvailable = false;    // a depth image the size of the source is bound (FOCUS_DEPTH)
+    int depthStride = 0;            // its row stride in floats; 0 = tightly packed
+    float depthFocus = 0.5f, depthRange = 0.05f, depthFalloff = 0.2f;
     float hlBoost = 3.0f, hlThresh = 0.7f;
     int samples = 96;
     int quality = 0;                // 0 Full, 1 Fast (playback), 2 Geometry Only

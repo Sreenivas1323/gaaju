@@ -66,11 +66,12 @@ kernel void LensMipKernel(constant lc::LCParams& P [[buffer(1)]],
 kernel void GaajuKernel(constant lc::LCParams& P [[buffer(1)]],
                                 const device float* src [[buffer(0)]],
                                 const device float* mips [[buffer(2)]],
+                                const device float* dep [[buffer(4)]],
                                 device float* dst [[buffer(8)]],
                                 uint2 id [[thread_position_in_grid]])
 {
     if ((int)id.x >= P.width || (int)id.y >= P.height) return;
-    lc::LCColor c = lc::shade(P, src, mips, (int)id.x, (int)id.y);
+    lc::LCColor c = lc::shade(P, src, mips, dep, (int)id.x, (int)id.y);
     int i = ((int)id.y * P.width + (int)id.x) * 4;
     dst[i + 0] = c.r;
     dst[i + 1] = c.g;
@@ -136,12 +137,13 @@ static void dispatchGrid(id<MTLComputeCommandEncoder> enc, id<MTLComputePipeline
 }
 
 static void dispatch(id<MTLCommandBuffer> cmd, id<MTLComputePipelineState> pipeline, const lc::LCParams& P,
-                     id<MTLBuffer> src, id<MTLBuffer> dst, id<MTLBuffer> mips)
+                     id<MTLBuffer> src, id<MTLBuffer> dst, id<MTLBuffer> mips, id<MTLBuffer> dep = nil)
 {
     id<MTLComputeCommandEncoder> enc = [cmd computeCommandEncoder];
     [enc setComputePipelineState:pipeline];
     [enc setBuffer:src offset:0 atIndex:0];
     [enc setBuffer:(mips ? mips : src) offset:0 atIndex:2];   // unread when P.mipLevels is 0
+    [enc setBuffer:(dep ? dep : src) offset:0 atIndex:4];     // unread when P.depthOn is 0
     [enc setBuffer:dst offset:0 atIndex:8];
     [enc setBytes:&P length:sizeof(lc::LCParams) atIndex:1];
     dispatchGrid(enc, pipeline, P.width, P.height);
@@ -167,9 +169,12 @@ static void dispatchMips(id<MTLCommandBuffer> cmd, id<MTLComputePipelineState> p
 }
 
 // Encodes and commits the frame; returns the command buffer (autoreleased) or nil.
-static id<MTLCommandBuffer> encodeFrame(id<MTLCommandQueue> queue, const lc::LCParams& p_Params, id<MTLBuffer> src, id<MTLBuffer> dst)
+static id<MTLCommandBuffer> encodeFrame(id<MTLCommandQueue> queue, const lc::LCParams& p_Params, id<MTLBuffer> src, id<MTLBuffer> dst,
+                                        id<MTLBuffer> dep = nil)
 {
     lc::LCParams P = p_Params;
+    if (!dep) P.depthOn = 0;
+    P.depthStride = P.width * 4;   // GPU buffers are tightly packed
     id<MTLBuffer> scratch = nil, mips = nil;
     id<MTLComputePipelineState> lens = nil, linearize = nil, mip = nil;
     {
@@ -208,45 +213,55 @@ static id<MTLCommandBuffer> encodeFrame(id<MTLCommandQueue> queue, const lc::LCP
     {
         dispatch(cmd, linearize, P, src, scratch, nil);
         if (mips) dispatchMips(cmd, mip, P, scratch, mips);
-        dispatch(cmd, lens, P, scratch, dst, mips);
+        dispatch(cmd, lens, P, scratch, dst, mips, dep);
     }
     else
     {
         P.decodeOnFetch = 1;
         if (mips) dispatchMips(cmd, mip, P, src, mips);
-        dispatch(cmd, lens, P, src, dst, mips);
+        dispatch(cmd, lens, P, src, dst, mips, dep);
     }
     [cmd commit];
     return cmd;
 }
 
-void RunMetalKernel(void* p_CmdQ, const lc::LCParams& p_Params, const float* p_Input, float* p_Output)
+// p_Depth: the depth image's Metal buffer, or null when there is none.
+void RunMetalKernel(void* p_CmdQ, const lc::LCParams& p_Params, const float* p_Input, float* p_Output, const float* p_Depth)
 {
     id<MTLCommandQueue> queue = static_cast<id<MTLCommandQueue>>(p_CmdQ);
     encodeFrame(queue,
                 p_Params,
                 reinterpret_cast<id<MTLBuffer>>(const_cast<float*>(p_Input)),
-                reinterpret_cast<id<MTLBuffer>>(p_Output));
+                reinterpret_cast<id<MTLBuffer>>(p_Output),
+                reinterpret_cast<id<MTLBuffer>>(const_cast<float*>(p_Depth)));
 }
 
 // Test hook for `make test`: run on the default GPU with host buffers.
 // Returns 0 on success; p_GpuMs receives the GPU execution time of the frame.
-int GaajuRunMetalTest(const lc::LCParams& p_Params, const float* p_In, float* p_Out, double* p_GpuMs)
+// p_Depth: a depth image the size of the frame (RGBA floats, red is read), or null.
+int GaajuRunMetalTestDepth(const lc::LCParams& p_Params, const float* p_In, const float* p_Depth, float* p_Out, double* p_GpuMs)
 {
     static id<MTLDevice> device = MTLCreateSystemDefaultDevice();
     static id<MTLCommandQueue> queue = device ? [device newCommandQueue] : nil;
     if (!device) return 2;
     size_t bytes = (size_t)p_Params.width * p_Params.height * 4 * sizeof(float);
     id<MTLBuffer> in = [device newBufferWithBytes:p_In length:bytes options:MTLResourceStorageModeShared];
+    id<MTLBuffer> dep = p_Depth ? [device newBufferWithBytes:p_Depth length:bytes options:MTLResourceStorageModeShared] : nil;
     id<MTLBuffer> out = [device newBufferWithLength:bytes options:MTLResourceStorageModeShared];
     lc::LCParams params = p_Params;
     params.rowStride = params.width * 4;
-    id<MTLCommandBuffer> cmd = encodeFrame(queue, params, in, out);
-    if (!cmd) { [in release]; [out release]; return 1; }
+    id<MTLCommandBuffer> cmd = encodeFrame(queue, params, in, out, dep);
+    if (!cmd) { [in release]; [dep release]; [out release]; return 1; }
     [cmd waitUntilCompleted];
     if (p_GpuMs) *p_GpuMs = (cmd.GPUEndTime - cmd.GPUStartTime) * 1000.0;
     memcpy(p_Out, out.contents, bytes);
     [in release];
+    [dep release];
     [out release];
     return 0;
+}
+
+int GaajuRunMetalTest(const lc::LCParams& p_Params, const float* p_In, float* p_Out, double* p_GpuMs)
+{
+    return GaajuRunMetalTestDepth(p_Params, p_In, nullptr, p_Out, p_GpuMs);
 }
