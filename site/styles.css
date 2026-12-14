@@ -1,5 +1,5 @@
 /* Gaaju — gaaju.ssaisreenivas.in
-   Gaaju means glass. The page is the pale green of a sheet of glass seen edge-on, the text
+   The page is the pale green of a sheet of glass seen edge-on, the text
    the near-black green of a bottle. The bands that hold the frames are the lens barrel, so
    the pictures sit on dark and read true; yellow and red are the paint in its engravings. */
 
@@ -9,14 +9,6 @@
   font-weight: 100 800;
   font-stretch: 75% 125%;
   font-display: swap;
-}
-@font-face {
-  font-family: "Anek Telugu";
-  src: url("/assets/fonts/anek-telugu.woff2") format("woff2");
-  font-weight: 100 800;
-  font-stretch: 75% 125%;
-  font-display: swap;
-  unicode-range: U+0C00-0C7F;
 }
 
 :root {
@@ -38,7 +30,7 @@ body {
   margin: 0;
   background: var(--card);
   color: var(--ink);
-  font-family: "Anek Latin", "Anek Telugu", system-ui, sans-serif;
+  font-family: "Anek Latin", system-ui, sans-serif;
   font-size: 1.125rem;
   font-weight: 450;
   font-stretch: 100%;
@@ -68,9 +60,8 @@ main a:not(.button):hover { background: var(--scale); }
   min-height: 60px; padding: 6px var(--gutter);
   background: var(--deep); color: var(--paint);
 }
-.mark { display: inline-flex; align-items: baseline; gap: 0.5em; text-decoration: none; line-height: 1; }
+.mark { display: inline-flex; align-items: baseline; text-decoration: none; line-height: 1; }
 .mark__latin { font-size: 1.5rem; font-weight: 750; font-stretch: 125%; letter-spacing: -0.01em; }
-.mark__telugu { font-family: "Anek Telugu", sans-serif; font-size: 1.375rem; font-weight: 600; font-stretch: 110%; color: var(--scale); }
 .bar__nav { display: flex; gap: clamp(18px, 3vw, 32px); }
 .bar__nav a { padding: 10px 0 8px; font-weight: 560; font-stretch: 92%; text-decoration: none; }
 .bar__nav a:hover { color: var(--scale); }
