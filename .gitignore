@@ -2,3 +2,4 @@
 ofx/build/
 dist/
 ofx/build-win/
+.vercel

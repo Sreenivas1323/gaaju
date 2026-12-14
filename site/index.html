@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gaaju: free lens emulation for DaVinci Resolve</title>
+<meta name="description" content="Gaaju is a free, open-source OpenFX plugin that adds the distortion, colour fringing, vignetting, bokeh and swirl of 1,540 measured lenses and 11 character presets to footage in DaVinci Resolve.">
+<link rel="canonical" href="https://gaaju.ssaisreenivas.in/">
+<meta name="theme-color" content="#000000">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Gaaju: free lens emulation for DaVinci Resolve">
+<meta property="og:description" content="The distortion, fringing, vignetting, bokeh and swirl of 1,540 measured lenses and 11 character presets. Free and open source.">
+<meta property="og:url" content="https://gaaju.ssaisreenivas.in/">
+<meta property="og:image" content="https://gaaju.ssaisreenivas.in/assets/img/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="/assets/fonts/anek-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" as="image" href="/assets/img/street-helios.webp" imagesrcset="/assets/img/street-helios-960.webp 960w, /assets/img/street-helios.webp 1920w" imagesizes="100vw" fetchpriority="high">
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+
+<a class="skip" href="#main">Skip to the content</a>
+
+<header class="bar">
+  <a class="mark" href="/" aria-label="Gaaju, home">
+    <span class="mark__latin">Gaaju</span>
+    <span class="mark__telugu" lang="te" aria-hidden="true">గాజు</span>
+  </a>
+  <nav class="bar__nav" aria-label="Site">
+    <a href="#install">Install</a>
+    <a href="https://github.com/Sreenivas1323/gaaju">Source</a>
+  </nav>
+</header>
+
+<section class="stage" aria-label="Try a lens">
+  <div class="frame" id="lens-frame">
+    <img class="is-on" data-key="helios" width="1920" height="1080" fetchpriority="high" decoding="async"
+         src="/assets/img/street-helios.webp"
+         srcset="/assets/img/street-helios-960.webp 960w, /assets/img/street-helios.webp 1920w" sizes="100vw"
+         alt="Out-of-focus street lights at night through the Helios 44-2: oval discs that swirl around the centre of the frame.">
+    <img data-key="ideal" width="1920" height="1080" decoding="async" data-src="/assets/img/street-ideal" alt="The same street lights with every lens trait off: flat, round, even discs.">
+    <img data-key="modern" width="1920" height="1080" decoding="async" data-src="/assets/img/street-modern" alt="The same street lights through a modern prime: clean round discs.">
+    <img data-key="stf" width="1920" height="1080" decoding="async" data-src="/assets/img/street-stf" alt="The same street lights through an apodization lens: discs that fade out toward their edges.">
+    <img data-key="cooke" width="1920" height="1080" decoding="async" data-src="/assets/img/street-cooke" alt="The same street lights through the Cooke Speed Panchro preset: warm, soft-edged discs.">
+    <img data-key="takumar" width="1920" height="1080" decoding="async" data-src="/assets/img/street-takumar" alt="The same street lights through the Super Takumar preset: warm discs with coloured fringes.">
+    <img data-key="noctilux" width="1920" height="1080" decoding="async" data-src="/assets/img/street-noctilux" alt="The same street lights through the Noctilux preset: cat-eye discs with heavy colour fringing.">
+    <img data-key="trioplan" width="1920" height="1080" decoding="async" data-src="/assets/img/street-trioplan" alt="The same street lights through the Trioplan preset: discs with bright hard rims, like soap bubbles.">
+    <img data-key="petzval" width="1920" height="1080" decoding="async" data-src="/assets/img/street-petzval" alt="The same street lights through the Petzval preset: long discs swirling hard around the centre.">
+    <img data-key="anamorphic" width="1920" height="1080" decoding="async" data-src="/assets/img/street-anamorphic" alt="The same street lights through a 2x anamorphic: tall oval discs.">
+  </div>
+
+  <div class="ring" id="lens-ring" data-frame="lens-frame" data-caption="lens-caption">
+    <button class="ring__step" type="button" data-step="-1" aria-label="Previous lens">
+      <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M8 1.5 3.5 6 8 10.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square"/></svg>
+    </button>
+    <div class="ring__window">
+      <span class="ring__index" aria-hidden="true"></span>
+      <div class="ring__track" role="radiogroup" aria-label="Lens">
+        <label class="ring__item"><input type="radio" name="lens" value="ideal" data-caption="No lens. The same blur with every lens trait switched off: flat, round discs, the same everywhere in the frame."><span class="ring__name">No lens</span><span class="ring__spec">traits off</span></label>
+        <label class="ring__item"><input type="radio" name="lens" value="modern" data-caption="Modern Clean Prime, 85mm at f/1.4. Clean round discs, slightly clipped toward the corners."><span class="ring__name">Modern Clean Prime</span><span class="ring__spec">85 mm f/1.4</span></label>
+        <label class="ring__item"><input type="radio" name="lens" value="stf" data-caption="Apodization STF at f/2.8. Each disc fades out toward its edge, for the smoothest blur."><span class="ring__name">Apodization STF</span><span class="ring__spec">f/2.8</span></label>
+        <label class="ring__item"><input type="radio" name="lens" value="cooke" data-caption="Cooke Speed Panchro at f/2. Soft-edged discs, a warm coating and a little cat-eye."><span class="ring__name">Cooke Speed Panchro</span><span class="ring__spec">f/2</span></label>
+        <label class="ring__item"><input type="radio" name="lens" value="takumar" data-caption="Super Takumar 50mm at f/1.4. A warm, yellowed coating and colour-fringed discs."><span class="ring__name">Super Takumar</span><span class="ring__spec">50 mm f/1.4</span></label>
+        <label class="ring__item"><input type="radio" name="lens" value="helios" checked data-caption="Helios 44-2 58mm at f/2. Cat-eye discs that swirl around the centre of the frame."><span class="ring__name">Helios 44-2</span><span class="ring__spec">58 mm f/2</span></label>
+        <label class="ring__item"><input type="radio" name="lens" value="noctilux" data-caption="Noctilux 50mm at f/0.95. Strong cat-eye, heavy colour fringing and coma toward the corners."><span class="ring__name">Noctilux</span><span class="ring__spec">50 mm f/0.95</span></label>
+        <label class="ring__item"><input type="radio" name="lens" value="trioplan" data-caption="Trioplan 100mm at f/2.8. Soap bubbles: every disc has a bright, hard rim."><span class="ring__name">Trioplan</span><span class="ring__spec">100 mm f/2.8</span></label>
+        <label class="ring__item"><input type="radio" name="lens" value="petzval" data-caption="Petzval 85mm at f/2.2. The strongest swirl, and a field that goes soft away from the centre."><span class="ring__name">Petzval</span><span class="ring__spec">85 mm f/2.2</span></label>
+        <label class="ring__item"><input type="radio" name="lens" value="anamorphic" data-caption="Anamorphic 2x at f/2.8. Tall oval discs from the 2x squeeze."><span class="ring__name">Anamorphic 2x</span><span class="ring__spec">f/2.8</span></label>
+      </div>
+    </div>
+    <button class="ring__step" type="button" data-step="1" aria-label="Next lens">
+      <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4 1.5 8.5 6 4 10.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square"/></svg>
+    </button>
+  </div>
+</section>
+
+<main id="main">
+
+  <div class="wrap lede">
+    <p class="lede__caption" id="lens-caption" aria-live="polite">Helios 44-2 58mm at f/2. Cat-eye discs that swirl around the centre of the frame.</p>
+    <p class="lede__note">Turn the ring to change the glass. Every frame on this page was rendered by the plugin's own lens code.</p>
+  </div>
+
+  <section class="wrap intro">
+    <h1>Free lens emulation for DaVinci&nbsp;Resolve</h1>
+    <div class="intro__body">
+      <p class="intro__text">Gaaju (<span lang="te">గాజు</span>, Telugu for glass) adds the distortion, colour fringing, vignetting, bokeh and swirl of 1,540 measured lenses and 11 character presets to your footage. It is open source, with no account and no watermark.</p>
+      <div class="get">
+        <a class="button" href="https://github.com/Sreenivas1323/gaaju/releases/download/v0.1.0/Gaaju-0.1.0-mac-universal.pkg">Download for Mac</a>
+        <p class="get__meta">Version 0.1.0, an early release. macOS 11 or later, Apple silicon and Intel. 0.9&nbsp;MB.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="wrap split" aria-labelledby="h-adds">
+    <h2 id="h-adds">What it adds</h2>
+    <dl class="traits">
+      <div><dt>Measured lenses</dt><dd>Real distortion, lateral chromatic aberration and vignetting for 1,540 lenses, from the Lensfun database.</dd></div>
+      <div><dt>Character presets</dt><dd>Hand-built bokeh, cat-eye, swirl and glow for eleven lenses, the Helios 44-2, Petzval, Trioplan and Super Takumar among them.</dd></div>
+      <div><dt>Mix and match</dt><dd>Take the distortion from one lens and the bokeh from another.</dd></div>
+      <div><dt>Overdrive</dt><dd>One slider per trait. 1 is the real lens, 0 turns it off, and higher values push it past what the glass does.</dd></div>
+      <div><dt>Coma and fringing</dt><dd>Bright points smear into comets toward the corners. High-contrast edges pick up a coloured halo, even in focus.</dd></div>
+      <div><dt>Depth map focus</dt><dd>Connect a depth map to the second input and choose which depth stays sharp.</dd></div>
+      <div><dt>Camera inputs</dt><dd>Linear, DaVinci Intermediate, Rec.709, sRGB, ACEScct and ACEScc, and the log curves of ARRI, Sony, Panasonic, Canon, Blackmagic, RED, Fujifilm, Apple and DJI.</dd></div>
+      <div><dt>Custom lenses</dt><dd>Build your own from the sliders and save it to your library.</dd></div>
+      <div><dt>GPU rendering</dt><dd>Runs on Metal, with Fast and Geometry Only modes for smoother playback.</dd></div>
+    </dl>
+  </section>
+
+  <section class="wrap split" aria-labelledby="h-aperture">
+    <div class="split__head">
+      <h2 id="h-aperture">Stop it down</h2>
+      <p>Close the aperture and the blur shrinks, and the cat-eye and swirl fade with it, the way they do on the real lens.</p>
+      <p class="quiet" id="aperture-caption" aria-live="polite">Helios 44-2 wide open at f/2.</p>
+    </div>
+    <figure class="exhibit">
+      <div class="frame frame--inset" id="aperture-frame">
+        <img class="is-on" data-key="f20" width="1600" height="900" loading="lazy" decoding="async" src="/assets/img/aperture-f20.webp" alt="Street lights through the Helios 44-2 at f/2: large oval discs that swirl.">
+        <img data-key="f28" width="1600" height="900" decoding="async" data-src="/assets/img/aperture-f28" data-single alt="The same frame at f/2.8: smaller discs with less swirl.">
+        <img data-key="f40" width="1600" height="900" decoding="async" data-src="/assets/img/aperture-f40" data-single alt="The same frame at f/4: small, nearly round discs.">
+        <img data-key="f56" width="1600" height="900" decoding="async" data-src="/assets/img/aperture-f56" data-single alt="The same frame at f/5.6: the smallest, roundest discs.">
+      </div>
+      <div class="ring ring--short" id="aperture-ring" data-frame="aperture-frame" data-caption="aperture-caption">
+        <button class="ring__step" type="button" data-step="-1" aria-label="Open the aperture">
+          <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M8 1.5 3.5 6 8 10.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square"/></svg>
+        </button>
+        <div class="ring__window">
+          <span class="ring__index" aria-hidden="true"></span>
+          <div class="ring__track" role="radiogroup" aria-label="Aperture">
+            <label class="ring__item"><input type="radio" name="aperture" value="f20" checked data-caption="Helios 44-2 wide open at f/2."><span class="ring__name">2</span></label>
+            <label class="ring__item"><input type="radio" name="aperture" value="f28" data-caption="Helios 44-2 at f/2.8."><span class="ring__name">2.8</span></label>
+            <label class="ring__item"><input type="radio" name="aperture" value="f40" data-caption="Helios 44-2 at f/4."><span class="ring__name">4</span></label>
+            <label class="ring__item"><input type="radio" name="aperture" value="f56" data-caption="Helios 44-2 at f/5.6."><span class="ring__name">5.6</span></label>
+          </div>
+        </div>
+        <button class="ring__step" type="button" data-step="1" aria-label="Close the aperture">
+          <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4 1.5 8.5 6 4 10.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square"/></svg>
+        </button>
+      </div>
+    </figure>
+  </section>
+
+  <section class="wrap split" aria-labelledby="h-measured">
+    <div class="split__head">
+      <h2 id="h-measured">Measured glass</h2>
+      <p>A test chart through the Samyang AF 14mm f/2.8, using Lensfun's measurements of the real lens: its distortion, its vignetting wide open, and the colour fringes it leaves toward the corners.</p>
+      <fieldset class="choice">
+        <legend>Strength</legend>
+        <label><input type="radio" name="strength" value="x1" checked><span>The real lens</span></label>
+        <label><input type="radio" name="strength" value="x3"><span>Overdriven to 3</span></label>
+      </fieldset>
+    </div>
+    <figure class="exhibit">
+      <div class="compare" id="chart-compare" style="--pos: 50%">
+        <img width="1600" height="900" loading="lazy" decoding="async" src="/assets/img/chart-source.webp" alt="A lens test chart of straight grid lines, circles and checkered blocks, as drawn.">
+        <img class="compare__lens" id="chart-lens" width="1600" height="900" loading="lazy" decoding="async" src="/assets/img/chart-measured-x1.webp" alt="The same chart through the lens: the grid bows, the corners darken and edges pick up colour.">
+        <span class="compare__tag compare__tag--left" aria-hidden="true">Chart</span>
+        <span class="compare__tag compare__tag--right" aria-hidden="true">Through the lens</span>
+        <span class="compare__bar" aria-hidden="true"></span>
+        <input class="compare__range" type="range" min="0" max="100" value="50" step="0.5" aria-label="How much of the frame shows the chart without the lens">
+      </div>
+      <figcaption>Drag across the chart to compare. Auto Zoom For Distortion is on, as it is by default.</figcaption>
+    </figure>
+  </section>
+
+  <section class="wrap split" aria-labelledby="h-browser">
+    <div class="split__head">
+      <h2 id="h-browser">Find a lens</h2>
+      <p>Search 1,551 lenses by name, maker or mount. Before you choose one, the browser shows what its measurements do to a grid and what its bokeh looks like at the centre and at the edge.</p>
+    </div>
+    <figure class="exhibit">
+      <img class="shot" width="1830" height="1050" loading="lazy" decoding="async" src="/assets/img/lens-browser.webp" alt="Gaaju's lens browser: a list of makers, the eleven character presets with the Petzval 85mm selected, and a preview of its distortion grid and bokeh shapes.">
+    </figure>
+  </section>
+
+  <section class="wrap split" aria-labelledby="h-resolve">
+    <div class="split__head">
+      <h2 id="h-resolve">In Resolve</h2>
+      <p>A lens, an aperture, a slider for each trait and a focus section. The rest stays folded away until you want it.</p>
+    </div>
+    <figure class="exhibit">
+      <img class="shot" width="1800" height="1215" loading="lazy" decoding="async" src="/assets/img/resolve.webp" alt="Gaaju running in DaVinci Resolve 21: a viewer full of swirling bokeh beside the plugin's controls, grouped as Lens, Look, Focus, Mix and Match, Advanced and Custom Lens.">
+      <figcaption>Gaaju 0.1.0 in DaVinci Resolve 21, on an 8-bit Rec.709 picture with Highlight Boost raised to 10.</figcaption>
+    </figure>
+  </section>
+
+  <section class="wrap split" id="install" aria-labelledby="h-install">
+    <div class="split__head">
+      <h2 id="h-install">Install on a Mac</h2>
+      <a class="button" href="https://github.com/Sreenivas1323/gaaju/releases/download/v0.1.0/Gaaju-0.1.0-mac-universal.pkg">Download for Mac</a>
+      <p class="quiet">Gaaju-0.1.0-mac-universal.pkg, 0.9&nbsp;MB. Needs macOS 11 or later and DaVinci Resolve. There is no Windows download yet.</p>
+    </div>
+    <div class="prose">
+      <ol class="steps">
+        <li><strong>Download the installer</strong> and double-click it.</li>
+        <li><strong>Let macOS open it.</strong> Gaaju is not yet signed with an Apple developer certificate, so macOS will say it cannot check the installer. Open System Settings, go to Privacy &amp; Security, scroll down to the message about Gaaju and choose Open Anyway. On macOS 14 or earlier, Control-click the installer and choose Open.</li>
+        <li><strong>Follow the installer.</strong> It asks for your password and puts <code>Gaaju.ofx.bundle</code> in <code>/Library/OFX/Plugins</code>.</li>
+        <li><strong>Restart DaVinci Resolve.</strong> Gaaju is in the Effects library, under OpenFX.</li>
+      </ol>
+
+      <h3>Or install from Terminal</h3>
+      <p>Files fetched with <code>curl</code> skip the macOS warning in step 2.</p>
+      <div class="code">
+        <pre id="cli"><code>curl -LO https://github.com/Sreenivas1323/gaaju/releases/download/v0.1.0/Gaaju-0.1.0-mac-universal.pkg
+sudo installer -pkg Gaaju-0.1.0-mac-universal.pkg -target /</code></pre>
+        <button class="copy" type="button" data-copy="cli">Copy</button>
+      </div>
+
+      <h3>First look</h3>
+      <ol class="steps">
+        <li>Add Gaaju to a clip and set <strong>Input Encoding</strong> to how the clip is encoded where the effect sits: Gamma 2.4 for a plain Rec.709 project, DaVinci Intermediate if you are colour managed, or the camera's log curve.</li>
+        <li>Click <strong>Choose Lens</strong> and pick one. That sets the aperture wide open.</li>
+        <li>Scale each trait with the <strong>Look</strong> sliders. Measured primes are subtle, so try 5 to 20 on Distortion to see them clearly.</li>
+        <li>Set how much blur there is, and where, with <strong>Focus</strong>.</li>
+        <li>For playback set <strong>Quality</strong> to Fast. Set it back to Full before you deliver.</li>
+      </ol>
+
+      <p>To remove Gaaju, delete <code>/Library/OFX/Plugins/Gaaju.ofx.bundle</code>.</p>
+      <p class="quiet sum">SHA-256 of the installer: <code id="sha">572c06513dfed4c0584283d90b48104e80ae6004587bb086e3f1a3bdbfc3bbb7</code></p>
+    </div>
+  </section>
+
+  <section class="wrap split" aria-labelledby="h-status">
+    <h2 id="h-status">Where it stands</h2>
+    <div class="prose">
+      <p>This is the first release, and an early one. It has been run in DaVinci Resolve 21 on an Apple silicon Mac, and its lens code is checked by an automated test suite. It has not been tried on older versions of Resolve or on Intel Macs. If something breaks, <a href="https://github.com/Sreenivas1323/gaaju/issues">open an issue</a>.</p>
+      <ul>
+        <li>Full quality takes 55 to 60 ms for a UHD frame on an M4 Max. Fast takes 25 to 30 ms, which plays in real time at 24 fps.</li>
+        <li>Very stretched bokeh, such as the Petzval's swirl and the anamorphic ovals, can show a faint weave on pinpoint highlights.</li>
+        <li>The Windows code in the repository has not been built or tested as Gaaju.</li>
+      </ul>
+      <p>Next: bloom, colour cast and a master blend, then profiles for bokeh, coma and fringing measured from real lenses.</p>
+    </div>
+  </section>
+
+  <section class="wrap split" aria-labelledby="h-credits">
+    <h2 id="h-credits">Credits</h2>
+    <div class="prose">
+      <p>Gaaju is built on <a href="https://github.com/kevintosi/LensCharacter">LensCharacter</a> by Kevin Tosi and its <a href="https://github.com/joukoh/LensCharacter">Windows fork</a> by Jouko. The measured lens data is converted from the <a href="https://github.com/lensfun/lensfun">Lensfun</a> database, under CC BY-SA 3.0. The code is <a href="https://github.com/Sreenivas1323/gaaju/blob/main/LICENSE">MIT licensed</a>.</p>
+      <p class="quiet">Lens and brand names are used only to describe the lenses being emulated. Gaaju is not affiliated with or endorsed by any lens maker, or by Blackmagic Design. The character presets are artistic approximations, not measurements.</p>
+    </div>
+  </section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap foot__in">
+    <a class="mark" href="/" aria-label="Gaaju, back to the top">
+      <span class="mark__latin">Gaaju</span>
+      <span class="mark__telugu" lang="te" aria-hidden="true">గాజు</span>
+    </a>
+    <nav aria-label="Project">
+      <a href="https://github.com/Sreenivas1323/gaaju">Source on GitHub</a>
+      <a href="https://github.com/Sreenivas1323/gaaju/releases">All releases</a>
+      <a href="https://github.com/Sreenivas1323/gaaju/issues">Report a problem</a>
+      <a href="https://ssaisreenivas.in">ssaisreenivas.in</a>
+    </nav>
+  </div>
+</footer>
+
+<script src="/app.js" defer></script>
+</body>
+</html>

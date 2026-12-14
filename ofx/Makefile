@@ -4,6 +4,8 @@
 #   make            build Gaaju.ofx.bundle
 #   make test       build and run the CPU + Metal self-test
 #   make bench      time each part of the look on a UHD frame
+#   make showcase   render the website's pictures with the plugin's own kernel
+#   make pkg        build the double-clickable installer into ../dist
 #   make install    copy the bundle into /Library/OFX/Plugins (restart Resolve afterwards)
 
 OFX_SDK ?= /Library/Application Support/Blackmagic Design/DaVinci Resolve/Developer/OpenFX
@@ -12,7 +14,9 @@ OFX_INC  = $(SDK)/OpenFX-1.4/include
 SUP_INC  = $(SDK)/Support/include
 SUP_SRC  = $(SDK)/Support/Library
 
-ARCH     = -arch arm64 -arch x86_64
+# Without a deployment target the plugin only loads on the macOS it was built on.
+MACOS_MIN ?= 11.0
+ARCH     = -arch arm64 -arch x86_64 -mmacosx-version-min=$(MACOS_MIN)
 CXXFLAGS = -std=c++17 -O2 -fvisibility=hidden $(ARCH) -I$(OFX_INC) -I$(SUP_INC) -Ibuild -Wno-deprecated-declarations
 LDFLAGS  = -bundle -fvisibility=hidden $(ARCH) -framework Metal -framework Foundation -framework AppKit -framework Cocoa
 
@@ -62,6 +66,7 @@ $(BUNDLE): $(OBJS) resources/profiles/*.json resources/Info.plist
 	cp resources/Info.plist $(BUNDLE)/Contents/
 	cp resources/profiles/*.json $(BUNDLE)/Contents/Resources/profiles/
 	cp resources/ATTRIBUTION.txt $(BUNDLE)/Contents/Resources/
+	codesign --force --sign - $(BUNDLE)   # ad-hoc: seals the binary and the lens data together
 
 TEST_OBJS = build/Mixer.o build/Profiles.o build/Platform.o build/MetalKernel.o build/LensBrowser.o build/LensBrowserModel.o
 
@@ -77,6 +82,14 @@ build/bench: tests/bench.cpp $(TEST_OBJS) src/*.h | build
 
 bench: build/bench $(BUNDLE)
 	GAAJU_PROFILES=$(BUNDLE)/Contents/Resources/profiles ./build/bench
+
+# The pictures on the website, rendered by the plugin's own kernel into build/showcase/*.ppm
+build/showcase-tool: tests/showcase.cpp $(TEST_OBJS) src/*.h | build
+	$(CXX) tests/showcase.cpp $(TEST_OBJS) -o $@ $(CXXFLAGS) -framework Metal -framework Foundation -framework Cocoa
+
+showcase: build/showcase-tool $(BUNDLE)
+	mkdir -p build/showcase
+	GAAJU_PROFILES=$(BUNDLE)/Contents/Resources/profiles ./build/showcase-tool build/showcase
 
 # Deliberately not depending on $(BUNDLE): under sudo that would rebuild files as root.
 install:
@@ -102,4 +115,4 @@ pkg: $(BUNDLE)
 	productbuild --package build/Gaaju-component.pkg --identifier io.github.sreenivas1323.gaaju.installer \
 	             --version $(VERSION) $(PKG)
 
-.PHONY: all test bench install clean pkg
+.PHONY: all test bench showcase install clean pkg

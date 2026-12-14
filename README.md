@@ -8,7 +8,7 @@ Gaaju is built on [LensCharacter](https://github.com/kevintosi/LensCharacter) by
 
 ## Status
 
-Early. The first target is DaVinci Resolve on macOS. Nothing here has had a tagged release yet, so for now you build it from source.
+Early. The first release, 0.1.0, is for DaVinci Resolve on macOS: download the installer from [gaaju.ssaisreenivas.in](https://gaaju.ssaisreenivas.in) or the [releases page](https://github.com/Sreenivas1323/gaaju/releases).
 
 What works today:
 
@@ -33,9 +33,27 @@ What is being added, in this order:
 
 The Windows code (CUDA on NVIDIA GPUs) is inherited from the fork and has not been rebuilt or tested as Gaaju yet. The depth map is not wired into that path.
 
-Everything above is checked by `make test` outside Resolve. It has not yet been run inside Resolve, so treat the controls and the second input as untested there.
+Everything above is checked by `make test` outside Resolve. Inside Resolve 21 (Apple silicon) the 0.1.0 build loads, shows its controls and renders through a Fusion composition, and that frame matches the standalone render. It has not yet had hands-on use on the Edit and Color pages, on older versions of Resolve or on Intel Macs, and the depth map input is untested in Resolve.
 
-## Build and install on macOS
+Known rough edge: very stretched bokeh, such as the Petzval's swirl and the anamorphic ovals, can show a faint weave of the sample pattern on pinpoint highlights.
+
+## Install on macOS
+
+1. Download `Gaaju-0.1.0-mac-universal.pkg` from the [latest release](https://github.com/Sreenivas1323/gaaju/releases/latest) and double-click it.
+2. Gaaju is not yet signed with an Apple developer certificate, so macOS will say it cannot check the installer. Open System Settings → Privacy & Security, scroll to the message about Gaaju and choose **Open Anyway**. On macOS 14 or earlier, Control-click the installer and choose Open.
+3. Follow the installer. It puts `Gaaju.ofx.bundle` in `/Library/OFX/Plugins`.
+4. Restart Resolve. The effect is under **Effects → OpenFX → Gaaju**.
+
+From Terminal, which skips the warning in step 2:
+
+```bash
+curl -LO https://github.com/Sreenivas1323/gaaju/releases/download/v0.1.0/Gaaju-0.1.0-mac-universal.pkg
+sudo installer -pkg Gaaju-0.1.0-mac-universal.pkg -target /
+```
+
+It needs macOS 11 or later and runs on Apple silicon and Intel.
+
+## Build from source on macOS
 
 You need the Xcode Command Line Tools and DaVinci Resolve, which ships the OpenFX SDK.
 
@@ -44,6 +62,8 @@ cd ofx
 make            # build/Gaaju.ofx.bundle
 make test       # CPU/GPU agreement, optics checks, camera curves, lens browser snapshots
 make bench      # GPU time of each part of the look on a UHD frame
+make showcase   # the pictures on the website, rendered by the plugin's own kernel
+make pkg        # ../dist/Gaaju-<version>-mac-universal.pkg, the installer
 sudo make install
 ```
 
@@ -63,7 +83,7 @@ To uninstall, open `/Library/OFX/Plugins` in Finder (⌘⇧G) and move `Gaaju.of
 
 ## Code
 
-See [`ofx/README.md`](ofx/README.md) for the code layout and how to regenerate the lens data, and [`docs/architecture.html`](docs/architecture.html) for the original design notes. [`dctl/`](dctl/) holds the original single-file DCTL prototype. Windows build notes from the fork are in [`ofx/WINDOWS.md`](ofx/WINDOWS.md).
+[`site/`](site/) is the website at [gaaju.ssaisreenivas.in](https://gaaju.ssaisreenivas.in), plain HTML with no build step. See [`ofx/README.md`](ofx/README.md) for the code layout and how to regenerate the lens data, and [`docs/architecture.html`](docs/architecture.html) for the original design notes. [`dctl/`](dctl/) holds the original single-file DCTL prototype. Windows build notes from the fork are in [`ofx/WINDOWS.md`](ofx/WINDOWS.md).
 
 ## Credits and licences
 
