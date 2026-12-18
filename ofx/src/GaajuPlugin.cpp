@@ -30,8 +30,12 @@
 #define kPluginGrouping "Gaaju"
 #define kPluginDescription "Lens emulation from measured profiles: distortion, chromatic aberration, vignetting, bokeh, coma, fringing and glow. Mix traits from different lenses and overdrive them."
 #define kPluginIdentifier "io.github.sreenivas1323.gaaju"
-#define kPluginVersionMajor 0
-#define kPluginVersionMinor 1
+// From ofx/VERSION, passed in by the Makefile and CMakeLists.txt
+#if !defined(GAAJU_VERSION_MAJOR) || !defined(GAAJU_VERSION_MINOR)
+#error "Build with the Makefile (macOS) or CMakeLists.txt (Windows): they set GAAJU_VERSION_MAJOR and GAAJU_VERSION_MINOR from ofx/VERSION"
+#endif
+#define kPluginVersionMajor GAAJU_VERSION_MAJOR
+#define kPluginVersionMinor GAAJU_VERSION_MINOR
 
 #define kDefaultLensId "builtin:Helios 44-2 58mm (character)"
 
@@ -46,7 +50,7 @@ static std::string P(const char* slot, const char* name) { return std::string(sl
 extern void RunMetalKernel(void* p_CmdQ, const lc::LCParams& p_Params, const float* p_Input, float* p_Output, const float* p_Depth);
 #endif
 #ifdef LC_HAVE_CUDA   // set by the CMake build when the CUDA toolkit is found
-extern int RunCudaKernel(void* p_Stream, const lc::LCParams& p_Params, const float* p_Input, float* p_Output);
+extern int RunCudaKernel(void* p_Stream, const lc::LCParams& p_Params, const float* p_Input, float* p_Output, const float* p_Depth);
 #endif
 
 static void logLine(const char* p_Text);
@@ -77,7 +81,8 @@ public:
     {
 #ifdef LC_HAVE_CUDA
         int err = RunCudaKernel(_pCudaStream, m_Params, static_cast<const float*>(m_Src->getPixelData()),
-                                static_cast<float*>(_dstImg->getPixelData()));
+                                static_cast<float*>(_dstImg->getPixelData()),
+                                m_Depth ? static_cast<const float*>(m_Depth->getPixelData()) : nullptr);
         if (err != 0)
         {
             char msg[96];

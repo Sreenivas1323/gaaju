@@ -23,35 +23,39 @@
 #include "../src/Profiles.h"
 
 #if defined(__APPLE__)
-int GaajuRunMetalTest(const lc::LCParams& p_Params, const float* p_In, float* p_Out, double* p_GpuMs);
 int GaajuRunMetalTestDepth(const lc::LCParams& p_Params, const float* p_In, const float* p_Depth, float* p_Out, double* p_GpuMs);
-static const char* const kGpu = "Metal";
+static const char* kGpu = "Metal";
 #elif defined(LC_HAVE_CUDA)
-int GaajuRunCudaTest(const lc::LCParams& p_Params, const float* p_In, float* p_Out, double* p_GpuMs);
-static const char* const kGpu = "CUDA";
+int GaajuRunCudaTestDepth(const lc::LCParams& p_Params, const float* p_In, const float* p_Depth, float* p_Out, double* p_GpuMs);
+static const char* kGpu = "CUDA";
 #else
-static const char* const kGpu = nullptr;   // CPU-only build
+static const char* kGpu = nullptr;   // CPU-only build
 #endif
+static const int kNoGpuDevice = 2;   // what the GPU hooks return when the machine has no usable GPU
 
 static std::vector<float> renderCPU(const lc::LCParams& p_Params, const std::vector<float>& src, const float* p_Depth = nullptr);
 
-// Renders on the GPU. Returns 0 on success. In a CPU-only build, renders on the CPU instead and
-// returns 0, so the checks below still run (the CPU-vs-GPU comparison is skipped).
-static int runGpu(const lc::LCParams& p_Params, const float* p_In, float* p_Out, double* p_GpuMs = nullptr)
+// Renders on the GPU. Returns 0 on success. When there is no GPU backend (a CPU-only build, or a
+// CUDA build on a machine without an NVIDIA GPU, such as a CI runner), renders on the CPU instead
+// and returns 0, so the checks below still run; the CPU-vs-GPU comparisons are then skipped.
+static int runGpu(const lc::LCParams& p_Params, const float* p_In, float* p_Out, double* p_GpuMs = nullptr,
+                  const float* p_Depth = nullptr)
 {
+    if (kGpu)
+    {
 #if defined(__APPLE__)
-    return GaajuRunMetalTest(p_Params, p_In, p_Out, p_GpuMs);
+        return GaajuRunMetalTestDepth(p_Params, p_In, p_Depth, p_Out, p_GpuMs);
 #elif defined(LC_HAVE_CUDA)
-    return GaajuRunCudaTest(p_Params, p_In, p_Out, p_GpuMs);
-#else
+        return GaajuRunCudaTestDepth(p_Params, p_In, p_Depth, p_Out, p_GpuMs);
+#endif
+    }
     lc::LCParams P = p_Params;
     P.rowStride = P.width * 4;
     std::vector<float> in(p_In, p_In + (size_t)P.width * P.height * 4);
-    std::vector<float> out = renderCPU(P, in);
+    std::vector<float> out = renderCPU(P, in, p_Depth);
     std::copy(out.begin(), out.end(), p_Out);
     if (p_GpuMs) *p_GpuMs = 0.0;
     return 0;
-#endif
 }
 
 static int s_Failures = 0;
@@ -183,9 +187,17 @@ int main(int argc, char** argv)
     std::vector<float> cpu = renderCPU(P, chart);
     auto t1 = std::chrono::steady_clock::now();
     std::vector<float> gpu(chart.size());
+    if (!kGpu) printf("  skip  no GPU backend in this build: GPU checks below use the CPU\n");
     int rc = runGpu(P, chart.data(), gpu.data());
+    // A build machine without the GPU (a CI runner) still checks everything else. Set
+    // GAAJU_REQUIRE_GPU=1 to fail instead, for a machine that should have one.
+    if (kGpu && rc == kNoGpuDevice && std::getenv("GAAJU_REQUIRE_GPU") == nullptr)
+    {
+        printf("  skip  no %s device on this machine: GPU checks below use the CPU\n", kGpu);
+        kGpu = nullptr;
+        rc = runGpu(P, chart.data(), gpu.data());
+    }
     if (kGpu) CHECK(rc == 0, "%s kernel compiled and ran (rc=%d)", kGpu, rc);
-    else printf("  skip  no GPU backend in this build: GPU checks below use the CPU\n");
     if (rc == 0 && kGpu)
     {
         // Nearest-sample lookups can land on the other side of a pixel boundary when CPU and GPU
@@ -451,13 +463,15 @@ int main(int argc, char** argv)
         leak /= (H - 80); plain /= (H - 80);
         CHECK(leak < 0.5 * plain, "the sharp side does not leak into the blur (%.3f beside the bar, against %.3f when the whole frame blurs)", leak, plain);
 
-#if defined(__APPLE__)
-        std::vector<float> g(scene.size());
-        int rcD = GaajuRunMetalTestDepth(Pd, scene.data(), depthMap.data(), g.data(), nullptr);
-        double worst = 0; size_t visible = 0;
-        for (size_t i = 0; i < out.size(); i++) { double e = std::fabs(out[i] - g[i]); worst = std::max(worst, e); if (e > 0.01) visible++; }
-        CHECK(rcD == 0 && (double)visible / out.size() < 1e-4, "CPU vs Metal with the depth map: max |diff| %.2e, %zu values differ by > 0.01", worst, visible);
-#endif
+        if (kGpu)
+        {
+            std::vector<float> g(scene.size());
+            int rcD = runGpu(Pd, scene.data(), g.data(), nullptr, depthMap.data());
+            double worst = 0; size_t visible = 0;
+            for (size_t i = 0; i < out.size(); i++) { double e = std::fabs(out[i] - g[i]); worst = std::max(worst, e); if (e > 0.01) visible++; }
+            CHECK(rcD == 0 && (double)visible / out.size() < 1e-4, "CPU vs %s with the depth map: max |diff| %.2e, %zu values differ by > 0.01",
+                  kGpu, worst, visible);
+        }
         writePPM(outDir + "/depth_focus.ppm", out, W, H);
     }
 
