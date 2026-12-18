@@ -1,0 +1,128 @@
+# Builds and tests the Windows plugin, and packages the installer and zip.
+# On a version tag (v0.2.0), also attaches them to that GitHub release.
+#
+# The runners have no NVIDIA GPU, so the self-test checks the library, the CPU kernel and that the
+# CUDA code compiles for every GPU generation; the CPU-vs-CUDA checks run on a developer's PC
+# (ofx\build-windows.bat).
+name: Windows
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+    paths: ['ofx/**', '.github/workflows/windows.yml']   # ignored for tags, which always build
+  pull_request:
+    paths: ['ofx/**', '.github/workflows/windows.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # 12.x, not 13: CUDA 13 cannot build for GTX 10-series GPUs, and 12.x runs on older drivers
+      - name: Install the CUDA Toolkit
+        uses: Jimver/cuda-toolkit@b8bf9c6c28f8a92fbb04dcfcaee872e60c57462d # v0.2.36
+        with:
+          cuda: '12.9.1'
+          method: network
+          sub-packages: '["nvcc", "cudart"]'
+
+      - name: Set up the MSVC environment
+        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
+        with:
+          arch: x64
+
+      - name: Configure
+        run: >
+          cmake -S ofx -B ofx/build-win -G Ninja
+          -DCMAKE_BUILD_TYPE=Release
+          -DLC_CUDA=ON
+          -DCMAKE_CUDA_COMPILER="$($env:CUDA_PATH -replace '\\', '/')/bin/nvcc.exe"
+
+      - name: Build
+        run: cmake --build ofx/build-win
+
+      - name: Self-test
+        run: ctest --test-dir ofx/build-win --output-on-failure
+
+      - name: Check the plugin binary
+        run: |
+          $dll = "ofx/build-win/Gaaju.ofx.bundle/Contents/Win64/Gaaju.ofx"
+          $exports = dumpbin /nologo /exports $dll | Out-String
+          foreach ($name in 'OfxGetPlugin', 'OfxGetNumberOfPlugins') {
+            if ($exports -notmatch "\b$name\b") { throw "Gaaju.ofx does not export $name" }
+          }
+          $deps = dumpbin /nologo /dependents $dll | Out-String
+          Write-Output $deps
+          # The CUDA runtime is linked in statically: users need only the NVIDIA driver
+          if ($deps -match 'cudart') { throw 'Gaaju.ofx depends on a CUDA runtime DLL' }
+          $profiles = Get-ChildItem "ofx/build-win/Gaaju.ofx.bundle/Contents/Resources/profiles" -Filter *.json
+          if ($profiles.Count -lt 2) { throw 'the lens profiles are missing from the bundle' }
+
+      - name: Package
+        run: |
+          if (-not (Get-Command iscc -ErrorAction SilentlyContinue) -and
+              -not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup --no-progress -y
+          }
+          cmake -S ofx -B ofx/build-win   # find Inno Setup if it was just installed
+          cmake --build ofx/build-win --target installer release_zip
+          Get-ChildItem ofx/build-win/dist | ForEach-Object {
+            "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name
+          } | Tee-Object -FilePath ofx/build-win/dist/SHA256SUMS-windows.txt
+
+      - name: Try the installer
+        run: |
+          $exe = Get-ChildItem ofx/build-win/dist -Filter *.exe | Select-Object -First 1
+          $bundle = "$env:CommonProgramFiles\OFX\Plugins\Gaaju.ofx.bundle"
+          Start-Process $exe.FullName -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/LOG=install.log' -Wait
+          if (-not (Test-Path "$bundle\Contents\Win64\Gaaju.ofx")) { Get-Content install.log; throw 'the installer did not install the plugin' }
+          Start-Process "$env:ProgramFiles\Gaaju\unins000.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait
+          for ($i = 0; $i -lt 30 -and (Test-Path $bundle); $i++) { Start-Sleep -Seconds 1 }   # the uninstaller finishes in a copy of itself
+          if (Test-Path $bundle) { throw 'the uninstaller left the plugin behind' }
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gaaju-windows
+          path: ofx/build-win/dist/*
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check the tag matches ofx/VERSION
+        run: |
+          version="$(head -n1 ofx/VERSION)"
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match ofx/VERSION ($version)"; exit 1
+          fi
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: gaaju-windows
+          path: dist
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # The release is normally made by hand, with the Mac installer; make a draft if it isn't there yet
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 ||
+            gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "Gaaju ${GITHUB_REF_NAME#v}" --notes ""
+          gh release upload "$GITHUB_REF_NAME" dist/*.exe dist/*.zip dist/SHA256SUMS-windows.txt --clobber

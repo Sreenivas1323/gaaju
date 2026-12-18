@@ -9,6 +9,11 @@
 #   make install    copy the bundle into /Library/OFX/Plugins (restart Resolve afterwards)
 
 OFX_SDK ?= /Library/Application Support/Blackmagic Design/DaVinci Resolve/Developer/OpenFX
+
+# One version for both platforms: ofx/VERSION
+VERSION       := $(shell cat VERSION)
+VERSION_MAJOR := $(word 1,$(subst ., ,$(VERSION)))
+VERSION_MINOR := $(word 2,$(subst ., ,$(VERSION)))
 SDK      = build/sdk
 OFX_INC  = $(SDK)/OpenFX-1.4/include
 SUP_INC  = $(SDK)/Support/include
@@ -17,7 +22,8 @@ SUP_SRC  = $(SDK)/Support/Library
 # Without a deployment target the plugin only loads on the macOS it was built on.
 MACOS_MIN ?= 11.0
 ARCH     = -arch arm64 -arch x86_64 -mmacosx-version-min=$(MACOS_MIN)
-CXXFLAGS = -std=c++17 -O2 -fvisibility=hidden $(ARCH) -I$(OFX_INC) -I$(SUP_INC) -Ibuild -Wno-deprecated-declarations
+CXXFLAGS = -std=c++17 -O2 -fvisibility=hidden $(ARCH) -I$(OFX_INC) -I$(SUP_INC) -Ibuild -Wno-deprecated-declarations \
+           -DGAAJU_VERSION_MAJOR=$(VERSION_MAJOR) -DGAAJU_VERSION_MINOR=$(VERSION_MINOR)
 LDFLAGS  = -bundle -fvisibility=hidden $(ARCH) -framework Metal -framework Foundation -framework AppKit -framework Cocoa
 
 BUNDLE   = build/Gaaju.ofx.bundle
@@ -53,17 +59,19 @@ build/MetalKernel.o: src/MetalKernel.mm build/LensKernel.metal.inc src/LensKerne
 build/LensBrowser.o: src/LensBrowser.mm src/*.h | build
 	$(CXX) -c $< -o $@ $(CXXFLAGS) -fobjc-arc
 
+build/GaajuPlugin.o: VERSION
+
 build/%.o: src/%.cpp src/*.h | build
 	$(CXX) -c $< -o $@ $(CXXFLAGS)
 
 build/%.o: $(SUP_SRC)/%.cpp | build
 	$(CXX) -c $< -o $@ $(CXXFLAGS)
 
-$(BUNDLE): $(OBJS) resources/profiles/*.json resources/Info.plist
+$(BUNDLE): $(OBJS) resources/profiles/*.json resources/Info.plist.in VERSION
 	$(CXX) $(OBJS) -o build/Gaaju.ofx $(LDFLAGS)
 	mkdir -p $(BUNDLE)/Contents/MacOS $(BUNDLE)/Contents/Resources/profiles
 	cp build/Gaaju.ofx $(BUNDLE)/Contents/MacOS/
-	cp resources/Info.plist $(BUNDLE)/Contents/
+	sed 's/@VERSION@/$(VERSION)/g' resources/Info.plist.in > $(BUNDLE)/Contents/Info.plist
 	cp resources/profiles/*.json $(BUNDLE)/Contents/Resources/profiles/
 	cp resources/ATTRIBUTION.txt $(BUNDLE)/Contents/Resources/
 	codesign --force --sign - $(BUNDLE)   # ad-hoc: seals the binary and the lens data together
@@ -101,7 +109,6 @@ clean:
 	rm -rf build
 
 # Double-clickable installer for sharing: installs into /Library/OFX/Plugins, no Terminal needed.
-VERSION = 0.1.0
 PKG     = ../dist/Gaaju-$(VERSION)-mac-universal.pkg
 
 pkg: $(BUNDLE)

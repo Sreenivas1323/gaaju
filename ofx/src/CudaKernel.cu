@@ -55,12 +55,12 @@ __global__ void LensMipKernel(lc::LCParams P, const float* src, float* mips, int
 }
 
 __global__ void GaajuKernel(lc::LCParams P, const float* __restrict__ src, const float* __restrict__ mips,
-                                    float* __restrict__ dst)
+                            const float* __restrict__ dep, float* __restrict__ dst)
 {
     const int x = blockIdx.x * blockDim.x + threadIdx.x;
     const int y = blockIdx.y * blockDim.y + threadIdx.y;
     if (x >= P.width || y >= P.height) return;
-    lc::LCColor c = lc::shade(P, src, mips, src, x, y);   // no depth map on CUDA yet (depthOn is 0)
+    lc::LCColor c = lc::shade(P, src, mips, dep, x, y);
     const int i = (y * P.width + x) * 4;
     dst[i + 0] = c.r;
     dst[i + 1] = c.g;
@@ -165,12 +165,14 @@ void logError(const char* what, cudaError_t e)
 
 // Renders one frame on `p_Stream` (device pointers, rows tightly packed). Asynchronous: returns
 // once the work is queued. Returns 0 on success, else the CUDA error code.
-int RunCudaKernel(void* p_Stream, const lc::LCParams& p_Params, const float* p_Input, float* p_Output)
+// p_Depth: the depth image, laid out like the source, or null when there is none.
+int RunCudaKernel(void* p_Stream, const lc::LCParams& p_Params, const float* p_Input, float* p_Output, const float* p_Depth)
 {
     cudaStream_t stream = static_cast<cudaStream_t>(p_Stream);
     lc::LCParams P = p_Params;
-    P.rowStride = P.width * 4;
-    P.depthOn = 0;   // the depth image is not passed to this path yet: From Depth Map blurs the whole frame
+    P.rowStride = P.width * 4;     // GPU buffers are tightly packed
+    P.depthStride = P.width * 4;
+    if (!p_Depth) P.depthOn = 0;   // From Depth Map with nothing connected blurs the whole frame
 
     int device = 0;
     cudaGetDevice(&device);
@@ -197,8 +199,9 @@ int RunCudaKernel(void* p_Stream, const lc::LCParams& p_Params, const float* p_I
     for (int k = 1; k <= P.mipLevels; k++)
         LensMipKernel<<<gridFor(P.mipW[k - 1], P.mipH[k - 1]), kBlock, 0, stream>>>(P, src, fb.mips, k);
 
-    // mips is unread when P.mipLevels is 0; pass src so the pointer is never null
-    GaajuKernel<<<gridFor(P.width, P.height), kBlock, 0, stream>>>(P, src, fb.mips ? fb.mips : src, p_Output);
+    // mips and dep are unread when P.mipLevels and P.depthOn are 0; pass src so no pointer is null
+    GaajuKernel<<<gridFor(P.width, P.height), kBlock, 0, stream>>>(P, src, fb.mips ? fb.mips : src, p_Depth ? p_Depth : src,
+                                                                   p_Output);
 
     cudaError_t e = cudaGetLastError();
     if (e != cudaSuccess) { logError("launch", e); return (int)e; }
@@ -207,7 +210,8 @@ int RunCudaKernel(void* p_Stream, const lc::LCParams& p_Params, const float* p_I
 
 // Test hook for the self-test: run on device 0 with host buffers.
 // Returns 0 on success, 2 when there is no usable CUDA device; p_GpuMs receives the GPU time.
-int GaajuRunCudaTest(const lc::LCParams& p_Params, const float* p_In, float* p_Out, double* p_GpuMs)
+// p_Depth: a depth image the size of the frame (RGBA floats, red is read), or null.
+int GaajuRunCudaTestDepth(const lc::LCParams& p_Params, const float* p_In, const float* p_Depth, float* p_Out, double* p_GpuMs)
 {
     int count = 0;
     if (cudaGetDeviceCount(&count) != cudaSuccess || count == 0) { cudaGetLastError(); return 2; }
@@ -222,17 +226,19 @@ int GaajuRunCudaTest(const lc::LCParams& p_Params, const float* p_In, float* p_O
     cudaSetDevice(0);
 
     const size_t bytes = (size_t)p_Params.width * p_Params.height * 4 * sizeof(float);
-    float *in = nullptr, *out = nullptr;
+    float *in = nullptr, *dep = nullptr, *out = nullptr;
     cudaStream_t stream = nullptr;
     cudaEvent_t start = nullptr, stop = nullptr;
     int rc = 1;
     if (cudaMalloc(&in, bytes) == cudaSuccess && cudaMalloc(&out, bytes) == cudaSuccess &&
+        (!p_Depth || cudaMalloc(&dep, bytes) == cudaSuccess) &&
         cudaStreamCreate(&stream) == cudaSuccess && cudaEventCreate(&start) == cudaSuccess &&
         cudaEventCreate(&stop) == cudaSuccess)
     {
         cudaMemcpy(in, p_In, bytes, cudaMemcpyHostToDevice);
+        if (dep) cudaMemcpy(dep, p_Depth, bytes, cudaMemcpyHostToDevice);
         cudaEventRecord(start, stream);
-        int err = RunCudaKernel(stream, p_Params, in, out);
+        int err = RunCudaKernel(stream, p_Params, in, out, dep);
         cudaEventRecord(stop, stream);
         cudaError_t e = cudaStreamSynchronize(stream);
         if (err == 0 && e == cudaSuccess)
@@ -250,6 +256,12 @@ int GaajuRunCudaTest(const lc::LCParams& p_Params, const float* p_In, float* p_O
     if (stop) cudaEventDestroy(stop);
     if (stream) cudaStreamDestroy(stream);
     cudaFree(in);
+    cudaFree(dep);
     cudaFree(out);
     return rc;
+}
+
+int GaajuRunCudaTest(const lc::LCParams& p_Params, const float* p_In, float* p_Out, double* p_GpuMs)
+{
+    return GaajuRunCudaTestDepth(p_Params, p_In, nullptr, p_Out, p_GpuMs);
 }

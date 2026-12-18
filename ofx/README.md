@@ -29,6 +29,9 @@ Restart Resolve after installing. The effect is under **OpenFX → Gaaju** on th
 | `src/LensBrowser.mm`, `src/LensBrowserWin.cpp` | The lens browser window: Cocoa on macOS, Win32 on Windows. |
 | `Makefile` | macOS build. |
 | `CMakeLists.txt`, `build-windows.bat` | Windows build. |
+| `installer/Gaaju.iss` | Windows installer (Inno Setup). |
+| `VERSION` | The version, read by both builds. |
+| `../.github/workflows/windows.yml` | Builds, tests and packages the Windows plugin; attaches it to a release on a version tag. |
 | `resources/profiles/lensfun.json` | 1,540 measured lenses converted from Lensfun (CC BY-SA 3.0). |
 | `resources/profiles/builtin.json` | Hand-built character lenses (bokeh, swirl, glow), linked to measured geometry where Lensfun has the lens. |
 | `tools/import_lensfun.py` | Regenerates `lensfun.json` from a Lensfun checkout: `python3 -I tools/import_lensfun.py <lensfun>/data/db resources/profiles/lensfun.json` |
