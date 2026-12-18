@@ -8,7 +8,7 @@ Gaaju is built on [LensCharacter](https://github.com/kevintosi/LensCharacter) by
 
 ## Status
 
-Early. The first release, 0.1.0, is for DaVinci Resolve on macOS: download the installer from [gaaju.ssaisreenivas.in](https://gaaju.ssaisreenivas.in) or the [releases page](https://github.com/Sreenivas1323/gaaju/releases).
+Early. Release 0.2.0 is for DaVinci Resolve on macOS and Windows: download the installer from [gaaju.ssaisreenivas.in](https://gaaju.ssaisreenivas.in) or the [releases page](https://github.com/Sreenivas1323/gaaju/releases).
 
 What works today:
 
@@ -23,7 +23,7 @@ What works today:
 - **Depth map focus**: connect a depth map to the second input and choose which depth stays sharp; sharp areas do not smear into blurred ones
 - **Camera inputs**: Linear, DaVinci Intermediate, Rec.709 Gamma 2.4, sRGB, ACEScct, ACEScc, ARRI LogC3 and LogC4, Sony S-Log3, Panasonic V-Log, Canon Log 2 and 3, Blackmagic Film Gen 5, RED Log3G10, Fujifilm F-Log and F-Log2, Apple Log and DJI D-Log
 - **Custom lenses**: build your own and save it to your library
-- **GPU accelerated** with Metal, plus Fast and Geometry Only modes for smooth playback
+- **GPU accelerated** with Metal on the Mac and CUDA on NVIDIA GPUs on Windows, plus Fast and Geometry Only modes for smooth playback
 
 What is being added, in this order:
 
@@ -31,15 +31,15 @@ What is being added, in this order:
 2. Bloom, colour cast, a master blend and the remaining controls a full lens simulator needs
 3. Measured profiles for bokeh, coma, bloom and fringing, captured from real lenses
 
-The Windows code (CUDA on NVIDIA GPUs) is inherited from the fork and has not been rebuilt or tested as Gaaju yet. The depth map is not wired into that path.
+Everything above is checked by `make test` outside Resolve. Inside Resolve 21 (Apple silicon) the Mac build loads, shows its controls and renders through a Fusion composition, and that frame matches the standalone render. It has not yet had hands-on use on the Edit and Color pages, on older versions of Resolve or on Intel Macs, and the depth map input is untested in Resolve.
 
-Everything above is checked by `make test` outside Resolve. Inside Resolve 21 (Apple silicon) the 0.1.0 build loads, shows its controls and renders through a Fusion composition, and that frame matches the standalone render. It has not yet had hands-on use on the Edit and Color pages, on older versions of Resolve or on Intel Macs, and the depth map input is untested in Resolve.
+The Windows build (CUDA on NVIDIA GPUs, the CPU otherwise) is built and checked by GitHub Actions on every change: the self-test, the plugin binary, and an install and uninstall. Its CUDA path comes from the fork, where it was tested in Resolve 21.2 with an RTX 40-series GPU, but Gaaju's Windows build has not been tried in Resolve yet. See [`ofx/WINDOWS.md`](ofx/WINDOWS.md).
 
 Known rough edge: very stretched bokeh, such as the Petzval's swirl and the anamorphic ovals, can show a faint weave of the sample pattern on pinpoint highlights.
 
 ## Install on macOS
 
-1. Download `Gaaju-0.1.0-mac-universal.pkg` from the [latest release](https://github.com/Sreenivas1323/gaaju/releases/latest) and double-click it.
+1. Download `Gaaju-0.2.0-mac-universal.pkg` from the [latest release](https://github.com/Sreenivas1323/gaaju/releases/latest) and double-click it.
 2. Gaaju is not yet signed with an Apple developer certificate, so macOS will say it cannot check the installer. Open System Settings → Privacy & Security, scroll to the message about Gaaju and choose **Open Anyway**. On macOS 14 or earlier, Control-click the installer and choose Open.
 3. Follow the installer. It puts `Gaaju.ofx.bundle` in `/Library/OFX/Plugins`.
 4. Restart Resolve. The effect is under **Effects → OpenFX → Gaaju**.
@@ -47,11 +47,20 @@ Known rough edge: very stretched bokeh, such as the Petzval's swirl and the anam
 From Terminal, which skips the warning in step 2:
 
 ```bash
-curl -LO https://github.com/Sreenivas1323/gaaju/releases/download/v0.1.0/Gaaju-0.1.0-mac-universal.pkg
-sudo installer -pkg Gaaju-0.1.0-mac-universal.pkg -target /
+curl -LO https://github.com/Sreenivas1323/gaaju/releases/download/v0.2.0/Gaaju-0.2.0-mac-universal.pkg
+sudo installer -pkg Gaaju-0.2.0-mac-universal.pkg -target /
 ```
 
 It needs macOS 11 or later and runs on Apple silicon and Intel.
+
+## Install on Windows
+
+1. Download `Gaaju-0.2.0-windows-x64.exe` from the [latest release](https://github.com/Sreenivas1323/gaaju/releases/latest).
+2. Close DaVinci Resolve and run the installer. It is not signed yet, so Windows may say it protected your PC: choose **More info**, then **Run anyway**.
+3. The installer puts `Gaaju.ofx.bundle` in `C:\Program Files\Common Files\OFX\Plugins`.
+4. Open Resolve. The effect is under **Effects → OpenFX → Gaaju**.
+
+It needs 64-bit Windows 10 or 11. It renders on NVIDIA GPUs from the GTX 10 series on, with a driver from 2023 or later; on other GPUs Resolve runs it on the CPU, which is much slower. To remove it, uninstall **Gaaju** in Settings → Apps. A zip for installing by hand, build steps and troubleshooting are in [`ofx/WINDOWS.md`](ofx/WINDOWS.md).
 
 ## Build from source on macOS
 
@@ -83,7 +92,7 @@ To uninstall, open `/Library/OFX/Plugins` in Finder (⌘⇧G) and move `Gaaju.of
 
 ## Code
 
-[`site/`](site/) is the website at [gaaju.ssaisreenivas.in](https://gaaju.ssaisreenivas.in), plain HTML with no build step. See [`ofx/README.md`](ofx/README.md) for the code layout and how to regenerate the lens data, and [`docs/architecture.html`](docs/architecture.html) for the original design notes. [`dctl/`](dctl/) holds the original single-file DCTL prototype. Windows build notes from the fork are in [`ofx/WINDOWS.md`](ofx/WINDOWS.md).
+[`site/`](site/) is the website at [gaaju.ssaisreenivas.in](https://gaaju.ssaisreenivas.in), plain HTML with no build step. See [`ofx/README.md`](ofx/README.md) for the code layout and how to regenerate the lens data, and [`docs/architecture.html`](docs/architecture.html) for the original design notes. [`dctl/`](dctl/) holds the original single-file DCTL prototype. The Windows build is described in [`ofx/WINDOWS.md`](ofx/WINDOWS.md) and runs in [GitHub Actions](.github/workflows/windows.yml).
 
 ## Credits and licences
 
