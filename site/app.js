@@ -118,6 +118,21 @@
     });
   }
 
+  // On Windows, offer the Windows download first and point Install at its steps
+  var ua = navigator.userAgentData;
+  var onWindows = ua && ua.platform ? ua.platform === 'Windows' : /Windows/.test(navigator.userAgent);
+  if (onWindows) {
+    Array.prototype.forEach.call(document.querySelectorAll('.get__buttons'), function (group) {
+      var win = group.querySelector('[data-os=windows]'), mac = group.querySelector('[data-os=mac]');
+      if (!win || !mac) return;
+      group.insertBefore(win, mac);
+      win.classList.remove('button--alt');
+      mac.classList.add('button--alt');
+    });
+    var install = document.querySelector('[data-install-link]');
+    if (install) install.setAttribute('href', '#install-windows');
+  }
+
   // Copy the Terminal commands
   Array.prototype.forEach.call(document.querySelectorAll('.copy'), function (btn) {
     btn.addEventListener('click', function () {

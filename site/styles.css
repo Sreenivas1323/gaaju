@@ -169,6 +169,8 @@ h1 {
 }
 .button:hover { background: var(--ink); color: var(--scale); }
 .button:active { transform: translateY(1px); }
+.button--alt { background: transparent; }
+.get__buttons { display: flex; flex-wrap: wrap; gap: 12px; }
 
 /* ---------- sections: heading on the left, matter on the right ---------- */
 

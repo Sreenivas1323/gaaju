@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Gaaju: free lens emulation for DaVinci Resolve</title>
-<meta name="description" content="Gaaju is a free, open-source OpenFX plugin that adds the distortion, colour fringing, vignetting, bokeh and swirl of 1,540 measured lenses and 11 character presets to footage in DaVinci Resolve.">
+<meta name="description" content="Gaaju is a free, open-source OpenFX plugin that adds the distortion, colour fringing, vignetting, bokeh and swirl of 1,540 measured lenses and 11 character presets to footage in DaVinci Resolve, on Mac and Windows.">
 <link rel="canonical" href="https://gaaju.ssaisreenivas.in/">
 <meta name="theme-color" content="#0b1512">
 <meta property="og:type" content="website">
@@ -29,7 +29,7 @@
     <span class="mark__latin">Gaaju</span>
   </a>
   <nav class="bar__nav" aria-label="Site">
-    <a href="#install">Install</a>
+    <a href="#install" data-install-link>Install</a>
     <a href="https://github.com/Sreenivas1323/gaaju">Source</a>
   </nav>
 </header>
@@ -88,8 +88,11 @@
     <div class="intro__body">
       <p class="intro__text">Gaaju adds the distortion, colour fringing, vignetting, bokeh and swirl of 1,540 measured lenses and 11 character presets to your footage. It is open source, with no account and no watermark.</p>
       <div class="get">
-        <a class="button" href="https://github.com/Sreenivas1323/gaaju/releases/download/v0.1.0/Gaaju-0.1.0-mac-universal.pkg">Download for Mac</a>
-        <p class="get__meta">Version 0.1.0, an early release. macOS 11 or later, Apple silicon and Intel. 0.9&nbsp;MB.</p>
+        <div class="get__buttons">
+          <a class="button" data-os="mac" href="https://github.com/Sreenivas1323/gaaju/releases/download/v0.2.0/Gaaju-0.2.0-mac-universal.pkg">Download for Mac</a>
+          <a class="button button--alt" data-os="windows" href="https://github.com/Sreenivas1323/gaaju/releases/download/v0.2.0/Gaaju-0.2.0-windows-x64.exe">Download for Windows</a>
+        </div>
+        <p class="get__meta">Version 0.2.0, an early release. Mac: macOS 11 or later, Apple silicon and Intel. Windows: 10 or 11, 64-bit, with an NVIDIA GPU for GPU rendering.</p>
       </div>
     </div>
   </section>
@@ -105,7 +108,7 @@
       <div><dt>Depth map focus</dt><dd>Connect a depth map to the second input and choose which depth stays sharp.</dd></div>
       <div><dt>Camera inputs</dt><dd>Linear, DaVinci Intermediate, Rec.709, sRGB, ACEScct and ACEScc, and the log curves of ARRI, Sony, Panasonic, Canon, Blackmagic, RED, Fujifilm, Apple and DJI.</dd></div>
       <div><dt>Custom lenses</dt><dd>Build your own from the sliders and save it to your library.</dd></div>
-      <div><dt>GPU rendering</dt><dd>Runs on Metal, with Fast and Geometry Only modes for smoother playback.</dd></div>
+      <div><dt>GPU rendering</dt><dd>Metal on the Mac and CUDA on NVIDIA GPUs on Windows, with Fast and Geometry Only modes for smoother playback.</dd></div>
     </dl>
   </section>
 
@@ -189,8 +192,8 @@
   <section class="wrap split" id="install" aria-labelledby="h-install">
     <div class="split__head">
       <h2 id="h-install">Install on a Mac</h2>
-      <a class="button" href="https://github.com/Sreenivas1323/gaaju/releases/download/v0.1.0/Gaaju-0.1.0-mac-universal.pkg">Download for Mac</a>
-      <p class="quiet">Gaaju-0.1.0-mac-universal.pkg, 0.9&nbsp;MB. Needs macOS 11 or later and DaVinci Resolve. There is no Windows download yet.</p>
+      <a class="button" href="https://github.com/Sreenivas1323/gaaju/releases/download/v0.2.0/Gaaju-0.2.0-mac-universal.pkg">Download for Mac</a>
+      <p class="quiet">Gaaju-0.2.0-mac-universal.pkg, 0.9&nbsp;MB. Needs macOS 11 or later and DaVinci Resolve. On Windows? <a href="#install-windows">Install on Windows</a>.</p>
     </div>
     <div class="prose">
       <ol class="steps">
@@ -203,12 +206,12 @@
       <h3>Or install from Terminal</h3>
       <p>Files fetched with <code>curl</code> skip the macOS warning in step 2.</p>
       <div class="code">
-        <pre id="cli"><code>curl -LO https://github.com/Sreenivas1323/gaaju/releases/download/v0.1.0/Gaaju-0.1.0-mac-universal.pkg
-sudo installer -pkg Gaaju-0.1.0-mac-universal.pkg -target /</code></pre>
+        <pre id="cli"><code>curl -LO https://github.com/Sreenivas1323/gaaju/releases/download/v0.2.0/Gaaju-0.2.0-mac-universal.pkg
+sudo installer -pkg Gaaju-0.2.0-mac-universal.pkg -target /</code></pre>
         <button class="copy" type="button" data-copy="cli">Copy</button>
       </div>
 
-      <h3>First look</h3>
+      <h3 id="first-look">First look</h3>
       <ol class="steps">
         <li>Add Gaaju to a clip and set <strong>Input Encoding</strong> to how the clip is encoded where the effect sits: Gamma 2.4 for a plain Rec.709 project, DaVinci Intermediate if you are colour managed, or the camera's log curve.</li>
         <li>Click <strong>Choose Lens</strong> and pick one. That sets the aperture wide open.</li>
@@ -218,18 +221,40 @@ sudo installer -pkg Gaaju-0.1.0-mac-universal.pkg -target /</code></pre>
       </ol>
 
       <p>To remove Gaaju, delete <code>/Library/OFX/Plugins/Gaaju.ofx.bundle</code>.</p>
-      <p class="quiet sum">SHA-256 of the installer: <code id="sha">572c06513dfed4c0584283d90b48104e80ae6004587bb086e3f1a3bdbfc3bbb7</code></p>
+      <p class="quiet sum">SHA-256 of the installer: <code id="sha">4c6797e1967f4844ac0648871bf49511ebfbcbfdfc2c432d84a747d9df2e70c0</code></p>
+    </div>
+  </section>
+
+  <section class="wrap split" id="install-windows" aria-labelledby="h-install-windows">
+    <div class="split__head">
+      <h2 id="h-install-windows">Install on Windows</h2>
+      <a class="button" href="https://github.com/Sreenivas1323/gaaju/releases/download/v0.2.0/Gaaju-0.2.0-windows-x64.exe">Download for Windows</a>
+      <p class="quiet">Gaaju-0.2.0-windows-x64.exe, 3.7&nbsp;MB. Needs 64-bit Windows 10 or 11 and DaVinci Resolve. Renders on NVIDIA GPUs from the GTX 10 series on, with a driver from 2023 or later. On other GPUs Resolve runs it on the CPU, which is much slower.</p>
+    </div>
+    <div class="prose">
+      <ol class="steps">
+        <li><strong>Close DaVinci Resolve</strong> and run the installer.</li>
+        <li><strong>Let Windows run it.</strong> Gaaju is not yet signed with a code-signing certificate, so Windows may say it protected your PC. Choose More info, then Run anyway.</li>
+        <li><strong>Accept the licence and choose Install.</strong> It asks for administrator permission and puts <code>Gaaju.ofx.bundle</code> in <code>C:\Program Files\Common Files\OFX\Plugins</code>, replacing any earlier Gaaju.</li>
+        <li><strong>Open DaVinci Resolve.</strong> Gaaju is in the Effects library, under OpenFX. For GPU rendering, check that Preferences, System, Memory and GPU, GPU Processing Mode is set to CUDA or Auto.</li>
+      </ol>
+
+      <h3>Or install by hand</h3>
+      <p>Download <a href="https://github.com/Sreenivas1323/gaaju/releases/download/v0.2.0/Gaaju-0.2.0-windows-x64.zip">the zip</a>, extract it, and move the <code>Gaaju.ofx.bundle</code> folder into <code>C:\Program Files\Common Files\OFX\Plugins</code>. Create the <code>OFX</code> and <code>Plugins</code> folders if they are missing.</p>
+
+      <p>Then take a <a href="#first-look">first look</a>: the controls are the same as on the Mac. To remove Gaaju, uninstall it in Settings, Apps, Installed apps.</p>
+      <p class="quiet sum">SHA-256 of the installer: <code>b6ca66df1f6a1b6120296e7101063f9f93ab2b70bf5efd9bfab5ea14d8de4e3d</code></p>
     </div>
   </section>
 
   <section class="wrap split" aria-labelledby="h-status">
     <h2 id="h-status">Where it stands</h2>
     <div class="prose">
-      <p>This is the first release, and an early one. It has been run in DaVinci Resolve 21 on an Apple silicon Mac, and its lens code is checked by an automated test suite. It has not been tried on older versions of Resolve or on Intel Macs. If something breaks, <a href="https://github.com/Sreenivas1323/gaaju/issues">open an issue</a>.</p>
+      <p>This is an early release. On the Mac it has been run in DaVinci Resolve 21 on Apple silicon, and its lens code is checked by an automated test suite. It has not been tried on older versions of Resolve or on Intel Macs. If something breaks, <a href="https://github.com/Sreenivas1323/gaaju/issues">open an issue</a>.</p>
       <ul>
         <li>Full quality takes 55 to 60 ms for a UHD frame on an M4 Max. Fast takes 25 to 30 ms, which plays in real time at 24 fps.</li>
         <li>Very stretched bokeh, such as the Petzval's swirl and the anamorphic ovals, can show a faint weave on pinpoint highlights.</li>
-        <li>The Windows code in the repository has not been built or tested as Gaaju.</li>
+        <li>The Windows version is new. Every build is tested automatically, including an install and uninstall, but it has not yet been tried in Resolve on Windows. Its CUDA code was tested in Resolve 21.2 with an RTX 40-series GPU in the <a href="https://github.com/joukoh/LensCharacter">fork it comes from</a>.</li>
       </ul>
       <p>Next: bloom, colour cast and a master blend, then profiles for bokeh, coma and fringing measured from real lenses.</p>
     </div>

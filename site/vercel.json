@@ -4,7 +4,17 @@
   "redirects": [
     {
       "source": "/download",
-      "destination": "https://github.com/Sreenivas1323/gaaju/releases/download/v0.1.0/Gaaju-0.1.0-mac-universal.pkg",
+      "destination": "https://github.com/Sreenivas1323/gaaju/releases/download/v0.2.0/Gaaju-0.2.0-mac-universal.pkg",
+      "permanent": false
+    },
+    {
+      "source": "/download/mac",
+      "destination": "https://github.com/Sreenivas1323/gaaju/releases/download/v0.2.0/Gaaju-0.2.0-mac-universal.pkg",
+      "permanent": false
+    },
+    {
+      "source": "/download/windows",
+      "destination": "https://github.com/Sreenivas1323/gaaju/releases/download/v0.2.0/Gaaju-0.2.0-windows-x64.exe",
       "permanent": false
     }
   ],
